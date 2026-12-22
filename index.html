@@ -225,13 +225,13 @@
   <div class="hud-top">
     <div class="score-box">
       <span class="score-you" id="score-you">0</span>
-      <div class="score-mid"><div id="round-label">R1 • 2V2</div><div class="round-timer" id="round-timer">2:00</div></div>
+      <div class="score-mid"><div id="round-label">SOLO 4P</div><div class="round-timer" id="round-timer">2:00</div></div>
       <span class="score-enemy" id="score-enemy">0</span>
     </div>
   </div>
   <div class="hud-top-right">
     <div class="hud-pill">
-      <span id="mode-indicator">BR</span>
+      <span id="mode-indicator">SOLO 4P</span>
       <button class="hud-btn" id="btn-open-map" type="button">MAP [M]</button>
       <button class="hud-btn" id="btn-open-sb" type="button">KDA [TAB]</button>
       <button class="hud-btn" id="btn-mute" type="button">🔊</button>
@@ -279,14 +279,9 @@
     <div class="brand-row">
       <div><div class="brand-title">DUEL<span>ZONE</span> CAMPUS</div><div style="font-size:12px;color:var(--muted);">260×260m • Nhà vào được • Cầu &amp; Hồ bơi • Xe lái đâm địch • Thính Bazooka + Giáp 75</div></div>
       <div class="mode-switch">
+        <button class="mode-pill active" data-mode="ffa" type="button">SOLO 4P</button>
         <button class="mode-pill" data-mode="2v2" type="button">TEAM 2V2</button>
-        <button class="mode-pill" data-mode="ffa" type="button">SOLO 4P</button>
-        <button class="mode-pill active" data-mode="br" type="button">🪂 BATTLE ROYALE</button>
       </div>
-    </div>
-    <div class="config-bar" id="br-config-row">
-      <div style="font-size:12px;font-weight:700;color:var(--gold);">🪂 Số lượng người chơi (2 – 20): <span id="br-count-label" style="color:var(--teal);font-size:15px;">16</span></div>
-      <input type="range" id="br-player-count" min="2" max="20" value="16" style="width:200px;" />
     </div>
     <div class="menu-grid">
       <div class="mode-box">
@@ -297,7 +292,7 @@
       </div>
       <div class="mode-box">
         <h3>🌐 Online Chơi Cùng Bạn Bè</h3>
-        <p style="font-size:12px;color:var(--muted);">Tạo phòng P2P &amp; gửi link mời cho bạn bè (tối đa 20 người, slot trống tự điền Bot).</p>
+        <p style="font-size:12px;color:var(--muted);">Tạo phòng P2P &amp; gửi link mời cho bạn bè (tối đa 4 người, slot trống tự điền Bot).</p>
         <button class="btn btn-teal" id="btn-create-room" type="button">TẠO PHÒNG &amp; LẤY LINK MỜI</button>
         <div style="display:flex;gap:8px;">
           <input type="text" id="join-code" placeholder="Mã phòng (6 ký tự)" maxlength="10" style="text-transform:uppercase;font-weight:700;" />
@@ -314,11 +309,10 @@
             <button class="btn btn-gold" id="btn-host-start" type="button" style="display:none;padding:6px 10px;font-size:11px;">CHƠI</button>
           </div>
         </div>
-        <button class="btn btn-ghost" id="btn-preview-booyah" type="button" style="font-size:11px;padding:7px;">Test BOOYAH Top 1</button>
       </div>
     </div>
     <div class="controls-bar">
-      <div><kbd>WASD</kbd> Chạy/Lái xe • <kbd>Shift</kbd> Chạy nhanh • <kbd>E</kbd> Lên/Xuống xe &amp; Nhặt thính • <kbd>Space</kbd> Nhảy/Nhảy dù</div>
+      <div><kbd>WASD</kbd> Chạy/Lái xe • <kbd>Shift</kbd> Chạy nhanh • <kbd>E</kbd> Lên/Xuống xe &amp; Nhặt thính • <kbd>R</kbd> Nạp đạn • <kbd>Space</kbd> Nhảy</div>
       <div><kbd>1-3</kbd> Súng • <kbd>4</kbd> Dao • <kbd>5</kbd> Bazooka • <kbd>Chuột phải</kbd> Red Dot • <kbd>G/F/Q</kbd> Bom • <kbd>H</kbd> Heal • <kbd>M</kbd> Map • <kbd>TAB</kbd> KDA</div>
     </div>
   </div>
@@ -361,7 +355,7 @@
   const PALETTE = [0x18e0b7,0x38bdf8,0xff4655,0xf59e0b,0xa78bfa,0xec4899,0x84cc16,0x06b6d4,0xf97316,0xef4444];
 
   const state = {
-    gameMode: 'br', brPlayerCount: 16, localSlot: 0,
+    gameMode: 'ffa', localSlot: 0,
     playing: false, roundActive: false, matchOver: false, muted: false,
     round: 1, scoreA: 0, scoreB: 0, roundTime: 240, elapsedMatch: 0,
     playerName: 'Sói Đầu Xù', botDiff: 'normal',
@@ -803,9 +797,19 @@
   function checkWin() {
     if (!state.roundActive) return;
     const alive = state.players.filter(p => p.alive);
+    if (state.gameMode === '2v2') {
+      const aliveTeams = new Set(alive.map(p => p.team));
+      if (aliveTeams.size <= 1) {
+        const winTeam = [...aliveTeams][0];
+        const me = state.players[state.localSlot];
+        if (me && me.team === winTeam) endRound(true, 'TEAM CHIẾN THẮNG!');
+        else endRound(false, 'TEAM ĐỊCH CHIẾN THẮNG!');
+      }
+      return;
+    }
     if (alive.length <= 1) {
       const w = alive[0];
-      if (w && w.id === state.localSlot) endRound(true, 'TOP 1 SURVIVOR!');
+      if (w && w.id === state.localSlot) endRound(true, 'TOP 1 SOLO!');
       else endRound(false, `${w ? w.name : 'Địch'} chiến thắng!`);
     }
   }
@@ -896,33 +900,44 @@
     if (state.airdrop.mesh) { scene.remove(state.airdrop.mesh); state.airdrop.mesh = null; }
     state.airdrop.dropped = false; state.airdrop.active = false;
 
-    const count = state.gameMode === 'br' ? state.brPlayerCount : 4;
+    const count = 4;
     ensurePlayerMeshes(count); state.players = [];
+    const spawnSpots = [
+      new THREE.Vector3(-24, 0, -28),
+      new THREE.Vector3(24, 0, -28),
+      new THREE.Vector3(-26, 0, 56),
+      new THREE.Vector3(26, 0, 56)
+    ];
+    if (state.gameMode !== '2v2') spawnSpots.sort(() => Math.random() - 0.5);
     for (let i = 0; i < count; i++) {
-      const lm = LANDMARKS[Math.floor(Math.random() * LANDMARKS.length)];
+      const sp = spawnSpots[i].clone();
+      sp.x += (Math.random() - 0.5) * 8;
+      sp.z += (Math.random() - 0.5) * 8;
+      sp.y = getGroundHeight(sp.x, sp.z);
       state.players.push({
         id: i, name: i === 0 ? state.playerName : BOT_NAMES[i % BOT_NAMES.length],
-        team: state.gameMode === '2v2' ? (i<2?0:1) : i, isBot: i !== 0,
+        team: state.gameMode === '2v2' ? (i < 2 ? 0 : 1) : i, isBot: i !== 0,
         hp: 100, ap: 50, alive: true, kills: 0, deaths: 0, assists: 0, damagedBy: new Set(),
-        pos: new THREE.Vector3(lm.x + (Math.random()-0.5)*30, 0, lm.z + (Math.random()-0.5)*30),
-        yaw: 0, walkPhase: 0, hitFlash: 0, aiTimer: 0.5, aiFireCd: 1.0, aiTarget: new THREE.Vector3()
+        pos: sp, yaw: 0, walkPhase: 0, hitFlash: 0, aiTimer: 0.5, aiFireCd: 1.0, aiTarget: new THREE.Vector3()
       });
     }
     state.localSlot = 0;
-    // RANDOM Airplane flight path across the 260x260m island!
-    const ang = Math.random() * Math.PI * 2;
-    state.planeStart.set(Math.cos(ang) * 140, 68, Math.sin(ang) * 140);
-    state.planeEnd.set(-Math.cos(ang) * 140, 68, -Math.sin(ang) * 140);
-    state.planeProgress = 0;
-    state.brPhase = state.gameMode === 'br' ? 'plane' : 'ground';
-    planeGroup.visible = (state.gameMode === 'br');
-    zoneMesh.visible = (state.gameMode === 'br');
-    state.zone = { x: 0, z: 0, r: 170, nextX: (Math.random()-0.5)*45, nextZ: (Math.random()-0.5)*45, nextR: 52, phase: 1, shrinkSpeed: 1.05, dmgTick: 0 };
-    elDropUi.style.display = (state.gameMode === 'br') ? 'flex' : 'none';
+    state.pos.set(state.players[0].pos.x, state.players[0].pos.y + 1.65, state.players[0].pos.z);
+    state.vel.set(0, 0, 0);
+    state.brPhase = 'ground';
+    planeGroup.visible = false;
+    zoneMesh.visible = false;
+    elDropUi.style.display = 'none';
+    elZoneWarn.style.display = 'none';
+    elZoneFlash.style.opacity = '0';
+    state.zone = { x: 0, z: 0, r: 999, nextX: 0, nextZ: 0, nextR: 999, phase: 1, shrinkSpeed: 0, dmgTick: 0 };
+    const modeLabel = state.gameMode === '2v2' ? 'TEAM 2V2' : 'SOLO 4P';
+    document.getElementById('mode-indicator').textContent = modeLabel;
+    document.getElementById('round-label').textContent = modeLabel;
     elMenu.style.display = 'none'; elOverlay.style.display = 'none'; elHud.style.display = 'block';
     document.getElementById('minimap-wrap').style.display = 'block';
-    elCrosshair.style.display = (state.gameMode !== 'br') ? 'block' : 'none';
-    updateGunAppearance(); updateHud();
+    elCrosshair.style.display = 'block';
+    updateGunAppearance(); updateHud(); requestLock();
   }
 
   function endRound(youWon, reason) {
@@ -931,7 +946,7 @@
     elCrosshair.style.display = 'none'; elDropUi.style.display = 'none'; elVehHud.style.display = 'none';
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     elOverlay.className = youWon ? 'win' : 'lose'; elOverlay.style.display = 'flex';
-    document.getElementById('ov-title').textContent = (state.gameMode === 'br' && youWon) ? 'BOOYAH! BẠN XỨNG DANH TUẤT VƯƠNG ĐẠI ĐẾ!' : (youWon ? pickRandom(WIN_QUOTES) : pickRandom(LOSE_QUOTES));
+    document.getElementById('ov-title').textContent = youWon ? pickRandom(WIN_QUOTES) : pickRandom(LOSE_QUOTES);
     const mvp = state.players.slice().sort((a,b)=>b.kills-a.kills)[0];
     const mvpEl = document.getElementById('ov-mvp');
     if (mvp) { mvpEl.style.display = 'block'; mvpEl.textContent = `👑 MVP: ${mvp.name} (${mvp.kills}K / ${mvp.deaths}D / ${mvp.assists}A) — TUẤT VƯƠNG ĐẠI ĐẾ!`; }
@@ -961,10 +976,7 @@
       ctx.fillStyle = lm.roof; ctx.fillRect(tx(lm.x-lm.w/2), ty(lm.z-lm.d/2), lm.w*s, lm.d*s);
       if (labels) { ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.shadowColor='#000'; ctx.shadowBlur=4; ctx.fillText(lm.name, tx(lm.x), ty(lm.z)+4); ctx.shadowBlur=0; }
     });
-    if (state.gameMode === 'br') {
-      ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(tx(state.zone.x), ty(state.zone.z), state.zone.r*s, 0, Math.PI*2); ctx.stroke();
-      if (state.airdrop.active) { ctx.fillStyle = '#f5c542'; ctx.beginPath(); ctx.arc(tx(state.airdrop.pos.x), ty(state.airdrop.pos.z), 5, 0, Math.PI*2); ctx.fill(); }
-    }
+    if (state.airdrop.active) { ctx.fillStyle = '#f5c542'; ctx.beginPath(); ctx.arc(tx(state.airdrop.pos.x), ty(state.airdrop.pos.z), 5, 0, Math.PI*2); ctx.fill(); }
     ctx.fillStyle = '#18e0b7'; ctx.beginPath(); ctx.arc(tx(state.pos.x), ty(state.pos.z), 5, 0, Math.PI*2); ctx.fill();
   }
 
@@ -1019,8 +1031,14 @@
   window.addEventListener('keyup', e => { state.keys[e.code] = false; if (e.code === 'Tab') document.getElementById('scoreboard-overlay').style.display = 'none'; });
 
   // UI listeners
-  document.querySelectorAll('.mode-pill').forEach(p => p.addEventListener('click', () => { document.querySelectorAll('.mode-pill').forEach(x=>x.classList.remove('active')); p.classList.add('active'); state.gameMode = p.dataset.mode; document.getElementById('br-config-row').style.display = state.gameMode==='br'?'flex':'none'; }));
-  document.getElementById('br-player-count').addEventListener('input', e => { state.brPlayerCount = Number(e.target.value); document.getElementById('br-count-label').textContent = state.brPlayerCount; });
+  document.querySelectorAll('.mode-pill').forEach(p => p.addEventListener('click', () => {
+    document.querySelectorAll('.mode-pill').forEach(x => x.classList.remove('active'));
+    p.classList.add('active');
+    state.gameMode = p.dataset.mode;
+    const modeLabel = state.gameMode === '2v2' ? 'TEAM 2V2' : 'SOLO 4P';
+    document.getElementById('mode-indicator').textContent = modeLabel;
+    document.getElementById('round-label').textContent = modeLabel;
+  }));
   // PeerJS Online Multiplayer Restore
   let peer = null, clientConn = null; const hostConns = {};
   function broadcastNet(msg, skip = null) {
@@ -1073,7 +1091,6 @@
 
   document.getElementById('btn-start-bot').addEventListener('click', startMatch);
   document.getElementById('btn-jump-plane').addEventListener('click', jumpFromPlane);
-  document.getElementById('btn-preview-booyah').addEventListener('click', () => { ensureAudio(); elMenu.style.display = 'none'; state.gameMode = 'br'; state.players = [{id:0,name:'Sói Đầu Xù',kills:9,deaths:0,assists:2,alive:true}]; endRound(true,'TOP 1'); });
   document.getElementById('btn-next-round').addEventListener('click', startMatch);
   document.getElementById('btn-ov-menu').addEventListener('click', () => { elOverlay.style.display='none'; elHud.style.display='none'; elMenu.style.display='flex'; state.playing=false; });
   document.getElementById('btn-exit-match').addEventListener('click', () => { elHud.style.display='none'; elMenu.style.display='flex'; state.playing=false; if(document.pointerLockElement===canvas)document.exitPointerLock(); });
@@ -1095,22 +1112,16 @@
 
     if (state.roundActive) {
       state.elapsedMatch += dt;
-      // Drop Airdrop automatically around 28s in BR!
-      if (state.gameMode === 'br' && !state.airdrop.dropped && state.elapsedMatch > 28) spawnAirdrop();
+      // Drop Airdrop crate around 28s!
+      if (!state.airdrop.dropped && state.elapsedMatch > 28) spawnAirdrop();
       if (state.airdrop.active && state.airdrop.pos.y > 1.0) {
         state.airdrop.pos.y -= 7.5 * dt;
         state.airdrop.mesh.position.copy(state.airdrop.pos);
         if (state.airdrop.pos.y <= 1.0) { state.airdrop.pos.y = 1.0; state.airdrop.chute.visible = false; }
       }
 
-      // Blue Zone shrinking
-      if (state.gameMode === 'br') {
-        if (state.zone.r > state.zone.nextR) state.zone.r -= state.zone.shrinkSpeed * dt;
-        zoneMesh.position.set(state.zone.x, 55, state.zone.z); zoneMesh.scale.set(state.zone.r, 1, state.zone.r);
-        const out = state.brPhase==='ground' && state.alive && Math.hypot(state.pos.x-state.zone.x, state.pos.z-state.zone.z) > state.zone.r;
-        elZoneWarn.style.display = out ? 'block' : 'none'; elZoneFlash.style.opacity = out ? '0.8' : '0';
-        if (out) { state.zone.dmgTick += dt; if (state.zone.dmgTick >= 1.0) { state.zone.dmgTick = 0; applyDamage(0, 4, false, 'VÒNG BO', -1); } }
-      }
+      // Zone disabled (Solo 4P & Team 2v2 only)
+      zoneMesh.visible = false; elZoneWarn.style.display = 'none'; elZoneFlash.style.opacity = '0';
 
       if (state.brPhase === 'plane') {
         state.planeProgress += dt * 0.045;
