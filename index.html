@@ -397,7 +397,9 @@
 #spectator-panel{position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:45;display:none;min-width:240px;padding:10px 16px;text-align:center;color:#fff;background:rgba(8,13,20,.72);border:1px solid rgba(255,255,255,.2);border-radius:12px;backdrop-filter:blur(14px);pointer-events:auto;box-shadow:0 8px 28px rgba(0,0,0,.28)}
 .spec-caption{display:block;font-size:9px;letter-spacing:2px;color:#93a1b5;font-weight:800}.spec-controls{display:flex;align-items:center;justify-content:center;gap:18px;margin:5px 0}.spec-controls button{border:1px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.1);color:white;padding:5px 12px;cursor:pointer}.spec-controls button:hover{background:rgba(255,255,255,.22)}#spectator-panel small{font-size:10px;color:#aab7c8}.kf-item.headshot{border-left-color:#ffd166!important;background:rgba(74,35,8,.86)!important;color:#ffe6a6;text-shadow:0 0 8px rgba(255,190,60,.25)}
 #event-banner{position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:39;pointer-events:none;opacity:0;transition:opacity .22s;background:rgba(80,10,18,.76);border:1px solid rgba(255,80,90,.65);border-radius:8px;padding:8px 18px;color:#fff;font-size:13px;font-weight:900;letter-spacing:1.5px;text-shadow:0 2px 8px #000}
-#ov-countdown{min-height:24px;margin-top:12px;color:#ffe27a;font-size:18px;font-weight:900;letter-spacing:2px;text-shadow:0 2px 12px #000}
+#ov-countdown{min-height:24px;margin-top:12px;color:#ffe27a;font-size:20px;font-weight:900;letter-spacing:2px;text-shadow:0 2px 12px #000}
+#round-overlay:not(.match-final) #btn-next-round{display:none!important}
+#round-overlay.match-final #btn-next-round{display:inline-flex!important}
 #round-overlay:not(.match-final) #btn-next-round{display:none}
 #round-overlay.match-final #ov-countdown{display:none}
 #round-overlay.match-final #btn-next-round{display:inline-flex}
@@ -747,7 +749,8 @@
     transitionAt: 0, transitionTimer: null,
     spectatorTarget: -1, spectatorTargets: [],
     eventTimer: 18, eventCycle: 0, dynamicEvent: null,
-    medkitCheck: 0, spatialHudAt: 0, roundEndHandled: false
+    medkitCheck: 0, spatialHudAt: 0, roundEndHandled: false,
+    roundCountdownTimer: null, roundResult: null, lastSyncRequestAt: 0
   };
 
   state.slots = Array.from({length:8}, (_, i) => ({ id:i, name: i ? 'BOT '+i : 'Player', team: i<4?0:1, on: i%4<2, isBot: i>0, peerId: i?null:'host', hp:100, ap:50, alive: i%4<2, pos:new THREE.Vector3(), yaw:0, crouching:false, walkPhase:0, hitFlash:0, aiTimer:0, aiFireCd:1, aiStrafe: i%2?1:-1, aiTarget:new THREE.Vector3(), netTarget:new THREE.Vector3(), netPosValid:false }));
@@ -1797,7 +1800,7 @@
     state.matchOver = finished;
     state.t1 = setTimeout(() => {
       showResultOverlay(youWon, reason, finished);
-      el('btn-next-round').textContent = 'SẴN SÀNG'; el('btn-next-round').disabled = false;
+      el('btn-next-round').style.display = 'none'; el('btn-next-round').disabled = true;
       el('end-board').innerHTML = board(finished);
     }, 1000);
     updateHud();
@@ -1812,21 +1815,13 @@
       list.map(p => `<tr class="${p.id===state.localSlot?'me':''}"><td style="color:${state.gameMode==='ffa'?SLOT_HEX[p.id]:p.team===state.slots[state.localSlot].team?'#18e0b7':'#ff4655'}">${esc(p.name)}</td><td>${p.k||0}</td><td>${p.d||0}</td><td>${p.a||0}</td></tr>`).join('') + '</table>';
   }
   function startCountdown() {
-    let n = 3; const b = el('btn-next-round'); b.disabled = true; b.textContent = 'VÀO TRẬN SAU 3';
-    clearInterval(state.t2);
-    state.t2 = setInterval(() => {
-      if (--n > 0) { b.textContent = 'VÀO TRẬN SAU ' + n; return; }
-      clearInterval(state.t2);
-      if (state.matchOver) { state.scoreA = state.scoreB = state.kills = state.headshots = 0; state.round = 1; } else state.round++;
-      resetRound();
-    }, 1000);
+    // Luồng Ready cũ đã bị vô hiệu hóa; round mới chỉ do host phát roundStart.
+    // Giữ hàm để tương thích với các callback cũ, tránh ghi đè nút bằng chữ READY.
+    clearInterval(state.t2); state.t2 = null;
   }
   function checkReady() {
-    if (state.roundActive) return;
-    const need = state.slots.filter((p,i) => p.on && !p.isBot && inMode(i));
-    const n = need.filter(p => readySet.has(p.peerId)).length;
-    if (n >= need.length) { readySet.clear(); broadcastNet({ type:'countdown' }); startCountdown(); }
-    else broadcastNet({ type:'readyCount', text:`${n}/${need.length} sẵn sàng` });
+    // Cơ chế Ready thủ công cũ bị tắt hoàn toàn: round mới do host tự mở.
+    return;
   }
 
   function showResultOverlay(youWon, reason, matchFinished = false) {
@@ -2135,7 +2130,7 @@
     } else if (data.type === 'countdown' && !state.isHost) {
       startCountdown();
     } else if (data.type === 'readyCount' && !state.isHost) {
-      showToast(data.text);
+      // Bỏ thông báo READY cũ, tránh hiện menu chờ thủ công.
     } else if (data.type === 'reject' && !state.isHost) {
       clearInterval(state.hello); document.getElementById('room-state-text').textContent = data.reason || 'Không thể vào phòng.';
     }
@@ -2143,8 +2138,8 @@
 
   function destroyPeerSession() {
     clearInterval(state.hello);
-    try { if (clientConn) clientConn.close(); } catch (e) {}
-    clientConn = null;
+    const oldClientConn = clientConn; clientConn = null;
+    try { if (oldClientConn) oldClientConn.close(); } catch (e) {}
     for (const c of Object.values(hostConns)) { try { c.close(); } catch (e) {} }
     Object.keys(hostConns).forEach(k => delete hostConns[k]);
     if (peer) { try { peer.destroy(); } catch (e) {} }
@@ -2154,7 +2149,7 @@
   function createRoom() {
     ensureAudio(); savePlayerName();
     if (typeof Peer === 'undefined') { showToast('Không tải được WebRTC online — hãy chơi Bot ngay!'); return; }
-    destroyPeerSession();
+    destroyPeerSession(); networkSessionActive = true;
     state.isHost = true; state.localSlot = 0; state.netMode = 'multi'; state.playing = false;
     state.slots[0].name = state.playerName;
     Object.assign(state.slots[0], { on:true, isBot:false, peerId:'host' });
@@ -2194,7 +2189,7 @@
     const code = (raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 4) { showToast('Nhập mã phòng hợp lệ!'); return; }
     if (typeof Peer === 'undefined') { showToast('Không tải được WebRTC!'); return; }
-    destroyPeerSession();
+    destroyPeerSession(); networkSessionActive = true;
     state.isHost = false; state.netMode = 'multi'; state.playing = false; activeRoomCode = code;
     document.getElementById('room-status').style.display = 'block';
     document.getElementById('display-room-code').textContent = code;
@@ -2452,40 +2447,51 @@
   // Bản cập nhật: đồng bộ theo host, có timeout/reconnect và round token.
   // =======================================================================
 
-  // STUN giúp tìm đường kết nối trực tiếp; TURN công khai của PeerJS chỉ là
-  // phương án dự phòng best-effort. Khi phát hành thật, hãy bổ sung TURN riêng
-  // bằng window.DUELZONE_ICE_SERVERS và cấp credential ngắn hạn từ backend.
+  // STUN chỉ hỗ trợ tìm đường trực tiếp. Không phụ thuộc TURN dùng chung/cũ
+  // vì dịch vụ công cộng có thể thay đổi hoặc ngừng hoạt động bất cứ lúc nào.
+  // Mạng NAT nghiêm ngặt cần TURN riêng được cấu hình qua DUELZONE_ICE_SERVERS.
   const DEFAULT_ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
-    // TURN relay mặc định của PeerJS; có thể bị giới hạn hoặc không đi qua firewall.
-    { urls: ['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'], username:'peerjs', credential:'peerjsp' }
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
   ];
   function peerOptions() {
     const extra = Array.isArray(window.DUELZONE_ICE_SERVERS) ? window.DUELZONE_ICE_SERVERS : [];
-    return {
-      debug: 0,
-      config: {
-        iceServers: [...DEFAULT_ICE_SERVERS, ...extra],
-        iceCandidatePoolSize: 4,
+    const serverOptions = window.DUELZONE_PEER_SERVER && typeof window.DUELZONE_PEER_SERVER === 'object'
+      ? window.DUELZONE_PEER_SERVER : {};
+    const customConfig = serverOptions.config && typeof serverOptions.config === 'object' ? serverOptions.config : {};
+    const configuredIce = Array.isArray(customConfig.iceServers) ? customConfig.iceServers : [];
+    return Object.assign({}, serverOptions, {
+      debug: window.DUELZONE_NET_DEBUG ? 2 : 0,
+      config: Object.assign({}, customConfig, {
+        iceServers: [...DEFAULT_ICE_SERVERS, ...configuredIce, ...extra],
+        iceCandidatePoolSize: 8,
+        iceTransportPolicy: 'all',
         bundlePolicy: 'max-bundle',
         sdpSemantics: 'unified-plan'
-      }
-    };
+      })
+    });
   }
 
   let joinAttempts = 0;
-  // Giữ Peer ID để tạo lại phiên trên cùng danh tính, host có thể khôi phục slot trong grace-period.
-  let clientPeerId = null;
+  let clientPeerId = null; // Giữ danh tính client để host khôi phục đúng slot sau reconnect.
   let connectTimer = null;
   let helloTimer = null;
   let pingTimer = null;
   let reconnectTimer = null;
   let hostReconnectTimer = null;
+  let hostSyncTimer = null;
+  let peerOpenWaitTimer = null;
+  let peerOpenWaitTarget = null;
+  let clientConnGeneration = 0;
+  let networkSessionActive = false;
   const disconnectTimers = Object.create(null);
   const seenEventIds = new Set();
-  const NET_CONNECT_TIMEOUT = 12000;
-  const NET_GRACE_MS = 14000;
-  const NET_MAX_RETRIES = 2;
+  const NET_CONNECT_TIMEOUT = 22000;
+  const NET_HANDSHAKE_TIMEOUT = 14000;
+  const NET_GRACE_MS = 75000;
+  const NET_MAX_RETRIES = 8;
+  const ROUND_INTERMISSION_MS = 3000;
 
   // Mỗi gói có room/match/round token. Gói cũ hoặc đến nhầm phòng sẽ bị bỏ qua.
   function makeNetPacket(payload) {
@@ -2530,11 +2536,13 @@
     const you = peerSlot(peerId);
     return {
       type, slots:lineup(), gameMode:state.gameMode, you,
-      playing:state.playing, roundActive:state.roundActive, round:state.round,
+      playing:state.playing, roundActive:state.roundActive, matchOver:!!state.matchOver, round:state.round,
       matchId:state.matchId, roundId:state.roundId,
       scoreA:state.scoreA, scoreB:state.scoreB,
       teamWins:state.teamWins.slice(), playerWins:state.playerWins.slice(),
-      roundTime:state.roundTime, snapshot:packSlotSnapshot(),
+      roundTime:state.roundTime, transitionAt:finite(state.transitionAt,0),
+      roundResult:state.roundResult ? Object.assign({},state.roundResult) : null,
+      snapshot:packSlotSnapshot(),
       event:state.dynamicEvent ? (state.dynamicEvent.type==='redzone' ? {type:'redzone',center:[state.dynamicEvent.center.x,state.dynamicEvent.center.z],radius:state.dynamicEvent.radius,strikeAt:state.dynamicEvent.strikeAt,eventId:state.dynamicEvent.eventId,hit:!!state.dynamicEvent.hit} : {type:'fog',endsAt:state.dynamicEvent.endsAt}) : null,
       medkits:medkits.map(m=>({id:m.id,active:m.active,respawnAt:m.respawnAt})),
       local: you >= 0 ? {
@@ -2586,10 +2594,14 @@
 
   function clearClientTimers() {
     clearTimeout(connectTimer); clearInterval(helloTimer); clearInterval(pingTimer); clearTimeout(reconnectTimer);
-    connectTimer = helloTimer = pingTimer = reconnectTimer = null;
+    clearTimeout(peerOpenWaitTimer);
+    connectTimer = helloTimer = pingTimer = reconnectTimer = peerOpenWaitTimer = null;
+    peerOpenWaitTarget = null;
+    clientConnGeneration++;
   }
   function destroyPeerSession() {
-    clearClientTimers(); clearInterval(state.hello); clearInterval(state.t2); clearInterval(hostReconnectTimer); clearTimeout(state.transitionTimer);
+    networkSessionActive = false;
+    clearClientTimers(); clearInterval(state.hello); clearInterval(state.t2); clearInterval(hostReconnectTimer); clearInterval(hostSyncTimer); clearTimeout(state.transitionTimer); clearInterval(state.roundCountdownTimer);
     Object.values(disconnectTimers).forEach(t => clearTimeout(t));
     Object.keys(disconnectTimers).forEach(k => delete disconnectTimers[k]);
     try { if (clientConn) clientConn.close(); } catch (e) {}
@@ -2603,115 +2615,148 @@
   function startHostHeartbeat() {
     clearInterval(hostReconnectTimer);
     hostReconnectTimer = setInterval(() => {
-      if (!peer || peer.destroyed || peer.disconnected) {
-        try { if (peer && peer.disconnected) peer.reconnect(); } catch (e) {}
-      }
+      if (!peer || peer.destroyed) return;
+      if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} }
     }, 7000);
+    // Snapshot định kỳ giúp client tự phục hồi nếu lỡ gói roundEnd/roundStart.
+    clearInterval(hostSyncTimer);
+    hostSyncTimer = setInterval(() => {
+      if (state.isHost && state.netMode === 'multi' && state.playing) sendEach('snapshot');
+    }, 1200);
   }
+
   function beginClientHeartbeat() {
     clearInterval(pingTimer);
     state.lastPongAt = Date.now();
     pingTimer = setInterval(() => {
-      if (!clientConn || !clientConn.open) return;
+      if (!clientConn || !clientConn.open || !state.handshakeDone) return;
       safePeerSend(clientConn, { type:'ping', clientNow:Date.now() });
-      if (Date.now() - state.lastPongAt > 16000) reconnectClient('heartbeat-timeout');
-    }, 4500);
+      if (Date.now() - state.lastPongAt > 20000) reconnectClient('heartbeat-timeout');
+    }, 5000);
   }
+
+  function waitForClientPeerReady() {
+    const p = peer;
+    if (!networkSessionActive || !p || p.destroyed) { if (networkSessionActive) rebuildClientPeer(); return; }
+    if (p.open && !p.disconnected) { openClientConnection(); return; }
+    if (peerOpenWaitTarget === p) return;
+    peerOpenWaitTarget = p;
+    const onOpen = id => {
+      if (peer !== p || !networkSessionActive) return;
+      if (typeof p.off === 'function') p.off('open', onOpen);
+      else if (typeof p.removeListener === 'function') p.removeListener('open', onOpen);
+      clearTimeout(peerOpenWaitTimer); peerOpenWaitTimer = null; peerOpenWaitTarget = null;
+      clearTimeout(reconnectTimer); reconnectTimer = null;
+      clientPeerId = id || p.id || clientPeerId;
+      openClientConnection();
+    };
+    p.on('open', onOpen);
+    peerOpenWaitTimer = setTimeout(() => {
+      if (peer === p && networkSessionActive && !(p.open && !p.disconnected)) {
+        peerOpenWaitTarget = null;
+        reconnectClient('signaling-timeout');
+      }
+    }, 18000);
+    if (p.disconnected) { try { p.reconnect(); } catch (e) { reconnectClient('signaling-reconnect-failed'); } }
+  }
+
   function reconnectClient(reason = 'connection-lost') {
-    if (state.isHost || state.netMode !== 'multi' || !activeRoomCode || joinAttempts >= NET_MAX_RETRIES) {
-      document.getElementById('room-state-text').textContent = 'Mạng không ổn định. Hãy kiểm tra mạng/TURN rồi thử vào lại phòng.';
-      showToast('Không thể khôi phục kết nối. Hãy thử vào lại bằng mã phòng.', 4200);
-      return;
-    }
+    if (!networkSessionActive || state.isHost || state.netMode !== 'multi' || !activeRoomCode) return;
     if (reconnectTimer) return;
-    joinAttempts++;
-    document.getElementById('room-state-text').textContent = `Mất gói tin (${reason}), đang kết nối lại ${joinAttempts}/${NET_MAX_RETRIES}…`;
+    joinAttempts = Math.min(joinAttempts + 1, NET_MAX_RETRIES);
+    // Backoff tăng dần nhưng không quá dài; grace-period của host đủ để client quay lại.
+    const delay = joinAttempts >= NET_MAX_RETRIES
+      ? 12000 + Math.floor(Math.random() * 900)
+      : Math.min(10000, 900 * Math.pow(1.8, joinAttempts - 1)) + Math.floor(Math.random() * 600);
+    document.getElementById('room-state-text').textContent = joinAttempts >= NET_MAX_RETRIES
+      ? `Mạng chưa ổn định (${reason}), tiếp tục thử lại tự động…`
+      : `Mất kết nối (${reason}), đang thử lại ${joinAttempts}/${NET_MAX_RETRIES}…`;
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
-      try { if (clientConn) clientConn.close(); } catch (e) {}
-      clientConn = null;
-      // PeerJS đôi khi hủy hẳn Peer sau lỗi signaling; khi đó tạo lại cùng Peer ID.
+      if (!networkSessionActive) return;
+      clearTimeout(connectTimer); clearInterval(helloTimer); clearInterval(pingTimer);
+      const old = clientConn; clientConn = null;
+      if (old) { try { old.close(); } catch (e) {} }
       if (!peer || peer.destroyed) rebuildClientPeer();
-      else openClientConnection();
-    }, 900 * Math.pow(2, joinAttempts - 1));
+      else waitForClientPeerReady();
+    }, delay);
   }
 
   function rebuildClientPeer() {
+    if (!networkSessionActive) return;
     const stableId = clientPeerId || undefined;
     try { if (peer && !peer.destroyed) peer.destroy(); } catch (e) {}
-    try {
-      peer = new Peer(stableId, peerOptions());
-    } catch (err) {
-      showToast('Không thể dựng lại kết nối. Hãy thử vào phòng lại.', 4500);
-      return;
-    }
-    const rebuilt = peer;
+    let rebuilt;
+    try { rebuilt = new Peer(stableId, peerOptions()); peer = rebuilt; }
+    catch (err) { reconnectClient('peer-rebuild-failed'); return; }
     const openTimer = setTimeout(() => {
-      if (peer === rebuilt && !rebuilt.open) {
-        document.getElementById('room-state-text').textContent = 'Signaling chưa phản hồi. Kiểm tra mạng hoặc thử lại.';
-      }
-    }, 15000);
+      if (peer === rebuilt && !rebuilt.open) reconnectClient('peer-open-timeout');
+    }, 20000);
     rebuilt.on('open', id => {
-      if (peer !== rebuilt) return;
-      clearTimeout(openTimer);
-      clientPeerId = id || clientPeerId;
+      if (peer !== rebuilt || !networkSessionActive) return;
+      clearTimeout(openTimer); clientPeerId = id || rebuilt.id || clientPeerId;
       openClientConnection();
     });
     rebuilt.on('disconnected', () => {
-      if (peer !== rebuilt) return;
-      try { rebuilt.reconnect(); } catch (e) { reconnectClient('signaling-reconnect-failed'); }
+      if (peer === rebuilt && networkSessionActive) waitForClientPeerReady();
     });
     rebuilt.on('error', err => {
-      if (peer !== rebuilt) return;
+      if (peer !== rebuilt || !networkSessionActive) return;
       const kind = err && err.type || 'unknown';
       if (kind === 'unavailable-id') {
-        document.getElementById('room-state-text').textContent = 'Peer ID đang được giải phóng; thử vào phòng lại sau ít giây.';
-      } else if (['network','server-error','socket-error','socket-closed'].includes(kind)) {
-        reconnectClient(kind);
-      } else {
-        document.getElementById('room-state-text').textContent = `Lỗi PeerJS (${kind}).`;
-      }
+        // PeerServer có thể còn giữ ID cũ vài giây sau destroy(). Hủy peer lỗi,
+        // chờ ID được giải phóng rồi dựng lại cùng ID để host nhận đúng slot.
+        document.getElementById('room-state-text').textContent = 'Đang khôi phục danh tính kết nối…';
+        setTimeout(() => {
+          if (!networkSessionActive || peer !== rebuilt) return;
+          try { rebuilt.destroy(); } catch (e) {}
+          if (peer === rebuilt) peer = null;
+          setTimeout(() => { if (networkSessionActive && !peer) rebuildClientPeer(); }, 1800);
+        }, 5200);
+      } else if (['network','server-error','socket-error','socket-closed','webrtc','peer-unavailable'].includes(kind)) reconnectClient(kind);
+      else document.getElementById('room-state-text').textContent = `Lỗi PeerJS (${kind}).`;
     });
   }
 
   function openClientConnection() {
-    if (!peer || peer.destroyed) return;
-    clearTimeout(connectTimer);
-    // Mỗi lần mở data channel mới phải handshake lại, không dùng cờ của phiên cũ.
+    if (!networkSessionActive || !peer || peer.destroyed) return;
+    if (peer.disconnected || !peer.open) { waitForClientPeerReady(); return; }
+    clearTimeout(connectTimer); clearInterval(helloTimer); clearInterval(pingTimer);
     state.handshakeDone = false;
-    clientConn = peer.connect('duelzone4-' + activeRoomCode, { reliable:true, serialization:'json' });
-    const c = clientConn;
+    let c;
+    try { c = peer.connect('duelzone4-' + activeRoomCode, { reliable:true, serialization:'json', metadata:{ client:'duelzone', version:2 } }); }
+    catch (err) { reconnectClient('connect-exception'); return; }
+    if (!c) { reconnectClient('connect-not-created'); return; }
+    clientConn = c;
+    const generation = ++clientConnGeneration;
+    const isCurrent = () => clientConn === c && generation === clientConnGeneration && networkSessionActive;
     connectTimer = setTimeout(() => {
-      if (clientConn === c && !c.open) {
-        try { c.close(); } catch (e) {}
+      if (isCurrent() && !c.open) {
+        clientConn = null; try { c.close(); } catch (e) {}
+        document.getElementById('room-state-text').textContent = 'WebRTC chưa tạo được đường truyền (có thể do NAT/Firewall). Đang thử lại…';
         reconnectClient('connect-timeout');
       }
     }, NET_CONNECT_TIMEOUT);
     c.on('open', () => {
-      if (clientConn !== c) return;
-      clearTimeout(connectTimer); connectTimer = setTimeout(()=>{if(!state.handshakeDone)reconnectClient('handshake-timeout');},10000);
-      joinAttempts = Math.min(joinAttempts, NET_MAX_RETRIES - 1);
-      document.getElementById('room-state-text').textContent = 'Đã mở kênh dữ liệu, đang xác nhận phòng…';
-      clearInterval(helloTimer);
-      const hello = () => safePeerSend(c, { type:'hello', name:state.playerName, clientNow:Date.now() });
-      hello(); helloTimer = setInterval(hello, 1100);
+      if (!isCurrent()) return;
+      clearTimeout(connectTimer); connectTimer = null;
+      // Kết nối mở muộn vẫn có thể thành công; không để timer reconnect đóng nó sau đó.
+      clearTimeout(reconnectTimer); reconnectTimer = null;
+      connectTimer = setTimeout(() => { if (isCurrent() && !state.handshakeDone) reconnectClient('handshake-timeout'); }, NET_HANDSHAKE_TIMEOUT);
+      document.getElementById('room-state-text').textContent = 'Đã mở WebRTC, đang đồng bộ dữ liệu phòng…';
+      const hello = () => { if (isCurrent() && !state.handshakeDone) safePeerSend(c, { type:'hello', name:state.playerName, clientNow:Date.now() }); };
+      hello(); helloTimer = setInterval(hello, 850);
       beginClientHeartbeat();
     });
-    c.on('data', d => handleNetMessage(d, null));
-    c.on('close', () => {
-      if (clientConn !== c || !state.playing) {
-        if (clientConn === c) reconnectClient('data-channel-closed');
-        return;
-      }
-      reconnectClient('data-channel-closed');
-    });
-    c.on('error', () => reconnectClient('data-channel-error'));
+    c.on('data', d => { if (isCurrent()) handleNetMessage(d, null); });
+    c.on('close', () => { if (!isCurrent()) return; clientConn = null; reconnectClient('data-channel-closed'); });
+    c.on('error', err => { if (!isCurrent()) return; reconnectClient('data-channel-error'); });
   }
 
   function createRoom() {
     ensureAudio(); savePlayerName();
     if (typeof Peer === 'undefined') return showToast('Không tải được PeerJS. Kiểm tra CDN hoặc mạng rồi tải lại trang.');
-    destroyPeerSession();
+    destroyPeerSession(); networkSessionActive = true;
     state.isHost = true; state.localSlot = 0; state.netMode = 'multi'; state.playing = false;
     state.matchId = 'lobby-' + Math.random().toString(36).slice(2,10); state.roundId = 0;
     state.slots[0].name = state.playerName;
@@ -2792,7 +2837,7 @@
     const code = (raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 4) return showToast('Nhập mã phòng hợp lệ!');
     if (typeof Peer === 'undefined') return showToast('Không tải được PeerJS. Kiểm tra CDN hoặc mạng.');
-    destroyPeerSession();
+    destroyPeerSession(); networkSessionActive = true;
     state.isHost = false; state.netMode = 'multi'; state.playing = false; activeRoomCode = code;
     joinAttempts = 0; state.lastHostSeen = Date.now();
     document.getElementById('room-status').style.display = 'block';
@@ -2801,26 +2846,36 @@
     document.getElementById('room-state-text').textContent = 'Đang kết nối máy chủ phòng…';
     document.getElementById('btn-host-start').style.display = 'none';
     document.getElementById('ping-indicator').style.display = 'inline';
-    clientPeerId = null; // Phòng mới có danh tính client mới; reconnect cùng phòng mới giữ ID này.
-    peer = new Peer(undefined, peerOptions());
+    clientPeerId = null; // Một lần join mới có danh tính mới; reconnect sau đó sẽ giữ ID này.
+    try { peer = new Peer(undefined, peerOptions()); }
+    catch (err) { networkSessionActive=false; document.getElementById('room-state-text').textContent='Không thể khởi tạo PeerJS. Kiểm tra trình duyệt/mạng rồi thử lại.'; return; }
     const clientPeer = peer;
-    const peerOpenTimer = setTimeout(() => { if (peer===clientPeer && !clientPeer.open) document.getElementById('room-state-text').textContent='Quá thời gian kết nối signaling. Hãy thử lại hoặc cấu hình TURN nếu mạng chặn WebRTC.'; }, 15000);
+    const peerOpenTimer = setTimeout(() => {
+      if (peer===clientPeer && !clientPeer.open) {
+        document.getElementById('room-state-text').textContent='Signaling phản hồi chậm; hệ thống sẽ tiếp tục thử kết nối…';
+        reconnectClient('signaling-open-timeout');
+      }
+    }, 20000);
     clientPeer.on('open', id => {
+      if (peer !== clientPeer || !networkSessionActive) return;
       clientPeerId = id || clientPeer.id || clientPeerId;
       clearTimeout(peerOpenTimer);
-      if (peer !== clientPeer) return;
       document.getElementById('room-state-text').textContent = 'Đã kết nối signaling, đang thiết lập WebRTC…';
       openClientConnection();
     });
     clientPeer.on('disconnected', () => {
-      document.getElementById('room-state-text').textContent = 'Đang nối lại signaling…';
-      try { clientPeer.reconnect(); } catch (e) { reconnectClient('signaling-disconnected'); }
+      if (peer !== clientPeer || !networkSessionActive) return;
+      document.getElementById('room-state-text').textContent = 'Đang khôi phục signaling…';
+      waitForClientPeerReady();
     });
     clientPeer.on('error', err => {
-      if (peer !== clientPeer) return;
-      if (err && ['peer-unavailable','network','server-error','socket-error'].includes(err.type)) {
-        if (!clientConn || !clientConn.open) reconnectClient(err.type);
-      } else document.getElementById('room-state-text').textContent = `Lỗi PeerJS (${err && err.type || 'unknown'}). Kiểm tra mạng hoặc thử lại.`;
+      if (peer !== clientPeer || !networkSessionActive) return;
+      const kind = err && err.type || 'unknown';
+      if (['peer-unavailable','network','server-error','socket-error','socket-closed','webrtc'].includes(kind)) {
+        reconnectClient(kind);
+      } else {
+        document.getElementById('room-state-text').textContent = `Lỗi PeerJS (${kind}). Kiểm tra mạng hoặc thử lại.`;
+      }
     });
   }
 
@@ -2828,13 +2883,13 @@
     if (!data || typeof data !== 'object' || typeof data.type !== 'string') return;
     if (data.protocol && data.protocol !== 2) return;
     if (activeRoomCode && data.roomCode && data.roomCode !== activeRoomCode) return;
-    if (state.isHost && fromPeerId && data.matchId && data.matchId !== state.matchId && !['hello','ping','move'].includes(data.type)) return;
+    if (state.isHost && fromPeerId && data.matchId && data.matchId !== state.matchId && !['hello','ping','move','syncRequest'].includes(data.type)) return;
     if (!state.isHost) {
       state.lastHostSeen = Date.now();
-      if (data.type !== 'pong' && data.matchId && state.matchId !== data.matchId && !['snapshot','start','lobby','matchStart'].includes(data.type)) return;
+      if (data.type !== 'pong' && data.matchId && state.matchId !== data.matchId && !['snapshot','start','lobby','matchStart','roundStart'].includes(data.type)) return;
       if (Number.isFinite(Number(data.roundId)) && Number(data.roundId)!==state.roundId && !['roundStart','snapshot','start','lobby','pong','matchStart'].includes(data.type)) return;
     }
-    if(state.isHost && fromPeerId && Number.isFinite(Number(data.roundId)) && Number(data.roundId)!==state.roundId && !['hello','ping','move'].includes(data.type))return;
+    if(state.isHost && fromPeerId && Number.isFinite(Number(data.roundId)) && Number(data.roundId)!==state.roundId && !['hello','ping','move','syncRequest'].includes(data.type))return;
 
     // Host là nguồn quyết định slot, HP, nhặt vật phẩm và chuyển round.
     if (state.isHost && fromPeerId) {
@@ -2855,6 +2910,11 @@
       }
       if (data.type === 'ping') {
         safePeerSend(hostConns[fromPeerId], { type:'pong', clientNow:data.clientNow, serverNow:Date.now() }); return;
+      }
+      if (data.type === 'syncRequest') {
+        const c = hostConns[fromPeerId];
+        if (c && c.open) safePeerSend(c, lobbyPacket(state.playing ? 'snapshot' : 'lobby', fromPeerId));
+        return;
       }
       const ownedSlot = peerSlot(fromPeerId);
       if (ownedSlot < 0) return;
@@ -2929,29 +2989,79 @@
     }
     if (data.type === 'lobby' || data.type === 'snapshot' || data.type === 'start') {
       if (!state.isHost) {
-        clearTimeout(connectTimer); connectTimer=null; state.handshakeDone=true; joinAttempts=0;
-        clearInterval(helloTimer); clearInterval(state.hello);
+        const previousMatchId = state.matchId;
+        const previousRoundId = state.roundId;
         const wasPlaying = state.playing;
+        const incomingMatchId = data.matchId || state.matchId;
+        const incomingRoundId = finite(data.roundId, state.roundId);
+        const isNewMatch = !!data.playing && incomingMatchId !== previousMatchId;
+        const isNewRound = !!data.playing && incomingRoundId > previousRoundId;
+        // Nếu client bị kẹt ở overlay nhưng host đã chạy round cùng ID, snapshot
+        // được phép dựng lại round thay vì chờ một gói roundStart đã bị mất.
+        const recoverActiveRound = !!data.playing && !!data.roundActive &&
+          !isNewMatch && !isNewRound && (!state.roundActive || state.roundEndHandled);
+        clearTimeout(connectTimer); connectTimer = null; state.handshakeDone = true;
+        joinAttempts = 0; clearInterval(helloTimer); clearInterval(state.hello);
         state.gameMode = data.gameMode || state.gameMode;
-        state.matchId = data.matchId || state.matchId; state.roundId = finite(data.roundId,state.roundId);
-        state.round = finite(data.round,state.round); applyFullSnapshot(data);
-        document.getElementById('room-state-text').textContent = data.playing ? 'Đã đồng bộ trạng thái trận đấu.' : 'Đã vào phòng, chờ chủ phòng bắt đầu.';
-        renderLobbySlots();
-        if (data.type === 'start') {
-          joinAttempts=0; state.playing=true; state.roundActive=!!data.roundActive;
-          elMenu.style.display='none'; elTouch.classList.add('active');
-          // Start packet được gửi sau khi host đã reset world; reset cục bộ theo cùng spawn.
-          resetRound(); state.roundTime=finite(data.roundTime,ROUND_DURATION); updateHud();
-        } else if (data.type === 'snapshot' && data.playing) {
-          joinAttempts=0; state.playing=true; state.roundActive=!!data.roundActive;
-          const me = state.slots[state.localSlot];
-          if (me) { state.pos.set(me.pos.x,PLAYER_EYE_HEIGHT,me.pos.z); state.yaw=me.yaw; state.alive=me.alive; state.hp=me.hp; state.ap=me.ap; }
-          elMenu.style.display='none'; elTouch.classList.add('active'); elHud.style.display='block';
-          elCrosshair.style.display=state.alive?'block':'none'; document.getElementById('minimap').style.display='block';
-          updateHud(); activateSpectatorMode();
-        } else if (data.type === 'snapshot' || data.type === 'lobby') {
-          joinAttempts=0;
+        state.matchId = incomingMatchId; state.roundId = incomingRoundId;
+        state.round = finite(data.round, state.round);
+        state.transitionAt = finite(data.transitionAt, state.transitionAt);
+        state.matchOver = !!data.matchOver;
+
+        const mustBuildRound = data.type === 'start' || (!!data.playing && (!wasPlaying || isNewMatch || isNewRound || recoverActiveRound));
+        if (mustBuildRound) {
+          state.playing = true; state.roundEndHandled = false;
+          clearInterval(state.roundCountdownTimer); state.roundCountdownTimer = null;
+          elMenu.style.display = 'none'; elTouch.classList.add('active');
+          resetRound();
+          applyFullSnapshot(data);
+          elOverlay.style.display = 'none'; elOverlay.classList.remove('match-final');
+          el('btn-next-round').style.display = 'none'; el('btn-next-round').disabled = true;
+          const local = state.slots[state.localSlot];
+          if (local) {
+            state.pos.set(local.pos.x, PLAYER_EYE_HEIGHT, local.pos.z);
+            state.hp = local.hp; state.ap = local.ap; state.alive = local.alive;
+          }
+          elHud.style.display = 'block'; elCrosshair.style.display = state.alive ? 'block' : 'none';
+          document.getElementById('minimap').style.display = 'block';
+          if (!state.alive) activateSpectatorMode();
+        } else {
+          applyFullSnapshot(data);
+          if (data.playing) {
+            state.playing = true;
+            elMenu.style.display = 'none'; elTouch.classList.add('active');
+            elHud.style.display = 'block'; document.getElementById('minimap').style.display = 'block';
+            if (!data.roundActive && !state.roundEndHandled) {
+              // Snapshot là nguồn phục hồi nếu roundEnd bị mất. Hỗ trợ cả host
+              // phiên bản cũ chưa gửi roundResult/transitionAt.
+              const rr = data.roundResult || { winner:-1, reason:'Round kết thúc — đang đồng bộ round tiếp theo…' };
+              const winner = finite(rr.winner, -1);
+              const won = winner >= 0 && (state.gameMode === 'ffa' ? winner === state.localSlot : isAlly(winner, state.localSlot));
+              state.roundActive = true; // Cho phép endRound xử lý trạng thái miss-event.
+              endRound(won, rr.reason || 'Round đã kết thúc.', true, Object.assign({}, rr, {
+                winner, transitionAt:data.transitionAt, teamWins:data.teamWins, playerWins:data.playerWins,
+                scoreA:data.scoreA, scoreB:data.scoreB, matchOver:data.matchOver
+              }));
+            } else if (!data.roundActive && state.roundEndHandled) {
+              state.transitionAt = finite(data.transitionAt, state.transitionAt);
+              if (!state.matchOver && state.transitionAt <= Date.now() + finite(state.hostTimeOffset,0)) {
+                state.transitionAt = Date.now() + finite(state.hostTimeOffset,0) + ROUND_INTERMISSION_MS;
+              }
+              startRoundCountdownUI(state.transitionAt);
+            } else if (data.roundActive) {
+              state.roundActive = true;
+              if (!state.alive) activateSpectatorMode();
+              else if (recoverActiveRound) {
+                elOverlay.style.display = 'none';
+                document.getElementById('spectator-panel').style.display = 'none';
+                elSpectateHint.style.display = 'none';
+              }
+            }
+          }
         }
+        document.getElementById('room-state-text').textContent = data.playing
+          ? 'Đã đồng bộ trạng thái trận đấu.' : 'Đã vào phòng, chờ chủ phòng bắt đầu.';
+        renderLobbySlots();
       }
       return;
     }
@@ -2977,14 +3087,23 @@
     if (data.type === 'barrelExplode') { triggerBarrel(Number(data.barrelId),finite(data.ownerSlot,-1),true); return; }
     if (data.type === 'roundEnd') {
       const won = data.winner >= 0 && (state.gameMode === 'ffa' ? data.winner === state.localSlot : isAlly(data.winner,state.localSlot));
+      if (!state.roundActive && !state.roundEndHandled) state.roundActive = true;
       endRound(won,data.reason || (won?'Đội bạn thắng round!':'Đối thủ thắng round!'),true,data); return;
     }
     if (data.type === 'roundStart') {
-      state.round = finite(data.round,state.round+1); state.roundId = finite(data.roundId,state.roundId+1);
+      const incomingRoundId = finite(data.roundId, state.roundId + 1);
+      if (incomingRoundId <= state.roundId) return; // Gói lặp không được reset round hai lần.
+      state.round = finite(data.round,state.round+1); state.roundId = incomingRoundId;
       state.teamWins = Array.isArray(data.teamWins)?data.teamWins.slice(0,2):state.teamWins;
       state.playerWins = Array.isArray(data.playerWins)?data.playerWins.slice(0,8):state.playerWins;
       state.scoreA=finite(data.scoreA,state.scoreA); state.scoreB=finite(data.scoreB,state.scoreB);
-      state.roundEndHandled=false; resetRound(); state.roundTime=finite(data.roundTime,ROUND_DURATION); updateHud();
+      state.roundEndHandled=false; state.roundResult=null; state.playing=true; state.matchOver=false;
+      clearInterval(state.roundCountdownTimer); state.roundCountdownTimer=null;
+      clearTimeout(state.t1); state.t1=null;
+      resetRound();
+      elOverlay.style.display='none'; elOverlay.classList.remove('match-final');
+      el('btn-next-round').style.display='none'; el('btn-next-round').disabled=true;
+      state.roundTime=finite(data.roundTime,ROUND_DURATION); updateHud();
       return;
     }
     if (data.type === 'matchStart') {
@@ -3011,7 +3130,7 @@
     }
     if (data.type === 'fogStart') { beginTacticalFog(data.endsAt,false); return; }
     if (data.type === 'fogEnd') { endTacticalFog(false); return; }
-    if (data.type === 'readyCount') { showToast(data.text); return; }
+    if (data.type === 'readyCount') return; // Bỏ hoàn toàn trạng thái sẵn sàng cũ giữa các round.
   }
 
   // Đồng bộ trạng thái remote có chống gói cũ và nội suy vị trí ở render loop.
@@ -3072,7 +3191,8 @@
     for(let i=0;i<8;i++) if(inMode(i)&&!state.slots[i].on) asBot(i,true);
     state.matchId='match-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
     state.roundId=1; state.round=1; state.teamWins=[0,0]; state.playerWins=Array(8).fill(0);
-    state.scoreA=state.scoreB=state.kills=state.headshots=0; state.matchOver=false;
+    state.scoreA=state.scoreB=state.kills=state.headshots=0; state.matchOver=false; state.roundResult=null; state.transitionAt=0;
+    clearInterval(state.roundCountdownTimer); state.roundCountdownTimer=null;
     state.playing=true; state.roundEndHandled=false; state.roundTime=ROUND_DURATION;
     state.slots.forEach(p=>{p.k=0;p.d=0;p.a=0;p.alive=true;p.hp=100;p.ap=50;p.dead=null;});
     state.botDiff=document.getElementById('bot-diff').value || state.botDiff;
@@ -3084,9 +3204,11 @@
   }
 
   function resetRound() {
+    clearTimeout(state.t1); state.t1=null;
     resetRoundBase();
-    state.roundEndHandled=false; state.eventTimer=18; state.eventCycle=0; state.dynamicEvent=null;
+    state.roundEndHandled=false; state.roundResult=null; state.eventTimer=18; state.eventCycle=0; state.dynamicEvent=null;
     clearTimeout(state.transitionTimer); state.transitionTimer=null; state.transitionAt=0;
+    clearInterval(state.roundCountdownTimer); state.roundCountdownTimer=null; el('ov-countdown').textContent='';
     state.spectatorTarget=-1; state.spectatorTargets=[];
     document.getElementById('spectator-panel').style.display='none';
     document.getElementById('minimap').style.display='block';
@@ -3137,8 +3259,26 @@
     if(winner>=0)endRound(state.gameMode==='ffa'?winner===state.localSlot:isAlly(winner,state.localSlot),reason,false,{winner});
   }
 
+  function startRoundCountdownUI(hostTimestamp) {
+    clearInterval(state.roundCountdownTimer);
+    if (!hostTimestamp || state.matchOver) { el('ov-countdown').textContent=''; return; }
+    const tick = () => {
+      const hostNow = Date.now() + (state.isHost ? 0 : finite(state.hostTimeOffset,0));
+      const remain = Math.max(0, Math.ceil((hostTimestamp - hostNow) / 1000));
+      el('ov-countdown').textContent = remain > 0 ? `ROUND TIẾP THEO SAU ${remain}` : 'ĐANG ĐỒNG BỘ ROUND MỚI…';
+      // Nếu gói roundStart bị lỡ, yêu cầu host gửi snapshot; tiếp tục thử lại thưa để tránh spam.
+      if (!state.isHost && remain <= 0 && !state.roundActive && Date.now() - state.lastSyncRequestAt > 2200) {
+        state.lastSyncRequestAt = Date.now(); broadcastNet({type:'syncRequest'});
+      }
+    };
+    tick(); state.roundCountdownTimer = setInterval(tick,150);
+  }
+
   function endRound(youWon,reason,fromHost=false,packet=null) {
-    if(!state.roundActive || state.roundEndHandled)return;
+    if(state.roundEndHandled)return;
+    // Client có thể đã bị snapshot lỗi đánh dấu inactive trước khi nhận roundEnd.
+    // Gói roundEnd hợp lệ từ host vẫn phải được xử lý một lần.
+    if(!state.roundActive && !(state.netMode==='multi'&&!state.isHost&&fromHost))return;
     if(state.netMode==='multi'&&!state.isHost&&!fromHost)return;
     state.roundEndHandled=true; state.roundActive=false; state.ads=false; state.mouseDown=false;
     elScope.style.display='none'; elCrosshair.style.display='none';
@@ -3151,28 +3291,33 @@
       if(Array.isArray(packet.teamWins))state.teamWins=packet.teamWins.slice(0,2);
       if(Array.isArray(packet.playerWins))state.playerWins=packet.playerWins.slice(0,8);
     }
-    refreshMatchScore(); state.matchOver=matchIsFinished();
-    const transitionAt=(!state.matchOver&&(state.isHost||state.netMode==='bot'))?Date.now()+5000:(packet?finite(packet.transitionAt,0):0);
+    refreshMatchScore(); state.matchOver=packet && typeof packet.matchOver==='boolean' ? packet.matchOver : matchIsFinished();
+    const hostNow = Date.now() + (state.netMode==='multi' ? finite(state.hostTimeOffset,0) : 0);
+    const packetTransition = finite(packet && packet.transitionAt,0);
+    const transitionAt = state.matchOver ? 0 : ((state.isHost || state.netMode==='bot')
+      ? Date.now()+ROUND_INTERMISSION_MS
+      : (packetTransition > hostNow ? packetTransition : hostNow+ROUND_INTERMISSION_MS));
+    state.transitionAt=transitionAt;
+    state.roundResult={winner,reason,transitionAt,matchOver:state.matchOver};
     if(state.netMode==='multi'&&state.isHost) {
       broadcastNet({type:'roundEnd',winner,reason,teamWins:state.teamWins.slice(),playerWins:state.playerWins.slice(),scoreA:state.scoreA,scoreB:state.scoreB,matchOver:state.matchOver,transitionAt});
     }
-    clearTimeout(state.t1);
+    clearTimeout(state.t1); clearInterval(state.roundCountdownTimer);
     state.t1=setTimeout(()=>{
       showResultOverlay(youWon,reason,state.matchOver);
       el('end-board').innerHTML=board(state.matchOver);
-      el('btn-next-round').disabled=false;
       if(state.matchOver){
         elOverlay.classList.add('match-final'); el('btn-next-round').textContent='CHƠI LẠI TRẬN MỚI';
+        el('btn-next-round').style.display='inline-flex'; el('btn-next-round').disabled=false;
         el('ov-deaths').textContent=state.slots[state.localSlot].d||0;
         el('ov-points').textContent=state.gameMode==='ffa'?state.playerWins[state.localSlot]:state.teamWins[state.slots[state.localSlot].team];
         el('ov-countdown').textContent='';
       } else {
-        elOverlay.classList.remove('match-final'); el('btn-next-round').style.display='none';
-        state.transitionAt=transitionAt || Date.now()+5000;
-        el('ov-countdown').textContent='ROUND TIẾP THEO SAU 5';
+        elOverlay.classList.remove('match-final'); el('btn-next-round').style.display='none'; el('btn-next-round').disabled=true;
+        startRoundCountdownUI(state.transitionAt || (Date.now()+finite(state.hostTimeOffset,0)+ROUND_INTERMISSION_MS));
         if(state.isHost||state.netMode==='bot') scheduleNextRound(state.transitionAt);
       }
-    },650);
+    },450);
     document.getElementById('spectator-panel').style.display='none'; updateHud();
   }
 
@@ -3182,9 +3327,14 @@
     state.transitionAt=hostTimestamp;
     state.transitionTimer=setTimeout(()=>{
       if(!state.playing||state.matchOver)return;
-      state.round++; state.roundId++;
+      state.round++; state.roundId++; state.roundResult=null; state.roundEndHandled=false;
+      clearInterval(state.roundCountdownTimer); state.roundCountdownTimer=null;
       resetRound();
-      if(state.netMode==='multi'&&state.isHost)broadcastNet({type:'roundStart',round:state.round,roundId:state.roundId,teamWins:state.teamWins.slice(),playerWins:state.playerWins.slice(),scoreA:state.scoreA,scoreB:state.scoreB,roundTime:ROUND_DURATION});
+      if(state.netMode==='multi'&&state.isHost) {
+        broadcastNet({type:'roundStart',round:state.round,roundId:state.roundId,teamWins:state.teamWins.slice(),playerWins:state.playerWins.slice(),scoreA:state.scoreA,scoreB:state.scoreB,roundTime:ROUND_DURATION});
+        // Snapshot bù cho client vừa reconnect đúng lúc chuyển round.
+        setTimeout(()=>{ if(state.isHost&&state.roundActive)sendEach('snapshot'); },260);
+      }
     },Math.max(0,localAt-Date.now()));
   }
   function startCountdown() { /* Giữ tên hàm cũ để tương thích; vòng mới được host tự động mở sau 5 giây. */ }
