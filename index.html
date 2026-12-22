@@ -773,7 +773,7 @@
     const gain = audioCtx.createGain();
     gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-    src.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    src.connect(filter); filter.connect(gain); gain.connect(bus());
     src.start();
   }
 
@@ -786,24 +786,36 @@
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), audioCtx.currentTime + dur);
     gain.gain.setValueAtTime(vol, audioCtx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.connect(gain); gain.connect(bus());
     osc.start(); osc.stop(audioCtx.currentTime + dur);
   }
 
-  function sfxGunshot(wepIdx, remote = false) {
-    const s = remote ? 0.3 : 1.0;
-    if (wepIdx === 0) { playNoiseBurst(0.14, 1450, 0.35 * s); playTone(165, 52, 0.09, 'sawtooth', 0.18 * s); }
-    else if (wepIdx === 1) { playNoiseBurst(0.45, 900, 0.55 * s); playTone(118, 30, 0.28, 'sawtooth', 0.28 * s); }
-    else { playNoiseBurst(0.09, 2400, 0.22 * s, 'bandpass'); playTone(260, 80, 0.06, 'triangle', 0.12 * s); }
+  let master = null;
+  function bus() {
+    if (master) return master;
+    master = audioCtx.createDynamicsCompressor(); master.connect(audioCtx.destination);
+    const delay = audioCtx.createDelay(), fb = audioCtx.createGain(), lp = audioCtx.createBiquadFilter();
+    delay.delayTime.value = .11; fb.gain.value = .22; lp.frequency.value = 1600;
+    master.input = audioCtx.createGain(); master.input.connect(master); master.input.connect(delay); delay.connect(lp); lp.connect(fb); fb.connect(delay); fb.connect(master);
+    return (master = master.input);
   }
-  function sfxHit(hs) {
-    if (hs) { playTone(1700, 960, 0.14, 'triangle', 0.25); playTone(2550, 1420, 0.12, 'sine', 0.16); }
-    else playTone(430, 195, 0.07, 'square', 0.08);
+  function sfxGunshot(w, remote = false) {
+    const k = remote ? .35 : 1, big = w === 1 ? 1.7 : w === 2 ? .65 : 1;
+    playNoiseBurst(.04, 3500, .5*k, 'highpass'); playNoiseBurst(.22*big, 1300/big, .5*k*big);
+    playTone(150/big, 35, .14*big, 'sine', .5*k); playNoiseBurst(.6*big, 350, .14*k);
   }
+  function sfxHit(hs) { playNoiseBurst(.1, 600, .5); playTone(140, 60, .08, 'sine', .3); if (hs) { playTone(2100, 1900, .22, 'triangle', .28); playTone(3150, 2900, .18, 'sine', .14); } }
+  function sfxImpact(type, k = .6) {
+    if (type === 'metal') { playTone(1900+Math.random()*900, 900, .16, 'square', .07*k); playNoiseBurst(.07, 4000, .3*k, 'bandpass'); }
+    else if (type === 'wood') { playNoiseBurst(.09, 900, .45*k, 'bandpass'); playTone(220, 90, .07, 'triangle', .2*k); }
+    else playNoiseBurst(.12, type === 'dirt' ? 500 : 2200, .35*k);
+  }
+  function sfxKill(hs) { [0,70,140].forEach((t,i) => setTimeout(() => playTone((hs?880:660)*(1+i*.25), 500, .14, 'square', .07), t)); playTone(90, 40, .35, 'sine', .45); }
+  function sfxDeath() { playTone(220, 30, 1.2, 'sawtooth', .25); playTone(70, 25, .9, 'sine', .55); playNoiseBurst(.5, 500, .4); }
   function sfxReload() { playTone(300, 480, 0.07, 'square', 0.06); setTimeout(() => playTone(520, 320, 0.08, 'square', 0.06), 420); }
-  function sfxStep() { playNoiseBurst(0.055, 310, 0.055); }
+  function sfxStep(k = 1) { playNoiseBurst(.07, 260+Math.random()*120, .22*k); playNoiseBurst(.03, 2500, .03*k, 'highpass'); }
   function sfxBounce() { playTone(540, 220, 0.05, 'triangle', 0.07); }
-  function sfxExplosion() { playNoiseBurst(0.75, 420, 0.72); playTone(110, 22, 0.58, 'sawtooth', 0.4); }
+  function sfxExplosion() { playNoiseBurst(.12, 5000, .8); playNoiseBurst(1.8, 380, 1); playTone(95, 18, 1.3, 'sine', .9); [180,320,480].forEach(t => setTimeout(() => playNoiseBurst(.2, 1500, .12, 'bandpass'), t)); }
   function sfxFlashRing(intensity) { playTone(3600, 3400, 2.2 * Math.max(0.4, intensity), 'sine', 0.16 * intensity); }
   function sfxSmokeHiss() { playNoiseBurst(1.1, 2200, 0.14, 'bandpass'); }
   function sfxLoseEffect() { playTone(190, 62, 0.65, 'sawtooth', 0.28); setTimeout(() => playTone(145, 44, 0.85, 'sawtooth', 0.25), 160); }
@@ -814,7 +826,7 @@
   // =========================================================================
   const canvas = document.getElementById('three-canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1248,6 +1260,7 @@
   function detonateGrenade(g) {
     scene.remove(g.mesh);
     const pt = g.pos.clone();
+    state.blast = pt;
     if (g.kind === 'he') {
       sfxExplosion();
       boom(pt);
@@ -1281,7 +1294,7 @@
         new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 })
       );
       flashMesh.position.copy(pt); scene.add(flashMesh);
-      const fLight = new THREE.PointLight(0xffffff, 8, 22); fLight.position.copy(pt); scene.add(fLight);
+      const fLight = new THREE.Object3D(); boomLight.position.copy(pt); boomLight.intensity = 9;
       explosions.push({ mesh: flashMesh, light: fLight, life: 0.22, maxLife: 0.22, targetScale: 6 });
 
       if (state.alive && dist < 32 && hasLineOfSight(pt, state.pos)) {
@@ -1471,6 +1484,7 @@
         if (state.netMode === 'multi') broadcastNet({ type: 'hit', targetSlot, dmg, isHead, wep: w.short, attackerSlot: state.localSlot });
       } else {
         spawnImpact(h.point, 0xcabaa2, 5);
+        const m = h.object.material; sfxImpact(h.object === ground ? 'dirt' : m === crateMat ? 'wood' : m.metalness > .3 || m.side === THREE.DoubleSide ? 'metal' : 'stone');
       }
     }
 
@@ -1507,13 +1521,17 @@
 
     if (s.hp <= 0) {
       s.alive = false; s.d = (s.d||0) + 1;
+      const boomKill = wepShort === 'LỰU ĐẠN' && state.blast, src = boomKill ? state.blast : state.slots[attackerSlot]?.pos;
+      const push = src ? s.pos.clone().sub(src).setY(0).normalize().multiplyScalar(boomKill ? 6 : 1.2) : new THREE.Vector3();
+      const body = playerMeshes[targetSlot].group; body.position.copy(s.pos); body.rotation.order = 'YXZ'; body.rotation.y = s.yaw; body.visible = true;
+      s.dead = { t:0, v:push.setY(boomKill ? 8 : 0), spin: boomKill ? 7 : 0 };
+      if (targetSlot === state.localSlot) { state.deadT = 0; sfxDeath(); } else if (attackerSlot === state.localSlot) sfxKill(isHead);
       const killer = state.slots[attackerSlot];
       if (killer && attackerSlot !== targetSlot) {
         killer.k = (killer.k||0) + 1;
         s.by.forEach(i => { if (i !== attackerSlot && state.slots[i] && isAlly(i, attackerSlot)) state.slots[i].a = (state.slots[i].a||0) + 1; });
         if (attackerSlot === state.localSlot) banner((isHead ? 'HEADSHOT  ' : 'HẠ GỤC  ') + s.name);
       }
-      playerMeshes[targetSlot].group.visible = false;
       const attName = attackerSlot >= 0 ? state.slots[attackerSlot].name : '?';
       addKillfeed(`${attName} [${wepShort}${isHead ? ' • HS' : ''}] ${s.name}`, attackerSlot === state.localSlot || isAlly(attackerSlot, state.localSlot));
       if (attackerSlot === state.localSlot && targetSlot !== state.localSlot) {
@@ -1529,7 +1547,7 @@
   }
 
   function checkRoundWinCondition() {
-    if (!state.roundActive) return;
+    if (!state.roundActive || (state.netMode === 'multi' && !state.isHost)) return;
     if (state.gameMode !== 'ffa') {
       const myTeam = state.slots[state.localSlot].team;
       const aliveMy = state.slots.filter(s => s.team === myTeam && s.alive).length;
@@ -1551,7 +1569,7 @@
   // =========================================================================
   function resetRound() {
     state.roundActive = true; readySet.clear(); el('end-board').innerHTML = '';
-    state.slots.forEach(p => { p.by = new Set(); if (state.round === 1) p.k = p.d = p.a = 0; });
+    state.slots.forEach(p => { p.by = new Set(); p.dead = null; if (state.round === 1) p.k = p.d = p.a = 0; });
     placeBoards();
     state.matchOver = false;
     state.roundTime = ROUND_DURATION;
@@ -1594,8 +1612,12 @@
     updateGunAppearance(); updateHud(); requestLock();
   }
 
-  function endRound(youWon, reason) {
+  function endRound(youWon, reason, fromHost) {
     if (!state.roundActive) return;
+    if (state.netMode === 'multi') {
+      if (!state.isHost && !fromHost) return;
+      if (state.isHost) { const w = youWon ? state.localSlot : state.slots.findIndex((p,i) => p.alive && !isAlly(i, state.localSlot)); broadcastNet({ type:'roundEnd', winner:w }); }
+    }
     state.roundActive = false; state.ads = false; state.mouseDown = false;
     elScope.style.display = 'none'; elCrosshair.style.display = 'none';
     if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -1761,7 +1783,7 @@
     if (me >= 0) state.localSlot = me;
   }
   function syncLobby() {
-    if (state.netMode === 'multi' && state.isHost) broadcastNet({ type:'lobby', slots:lineup(), gameMode:state.gameMode });
+    if (state.netMode === 'multi' && state.isHost) sendEach('lobby');
     renderLobbySlots();
   }
   const asBot = (i, on) => Object.assign(state.slots[i], { on, isBot:true, name:'BOT '+i, peerId:null });
@@ -1770,6 +1792,9 @@
     if (!inMode(to) || (b.on && !b.isBot)) return false;
     Object.assign(b, { on:true, isBot:false, name:a.name, peerId:a.peerId });
     asBot(from, true); return true;
+  }
+  function sendEach(type) {
+    for (const [pid, c] of Object.entries(hostConns)) if (c.open) c.send({ type, slots:lineup(), gameMode:state.gameMode, you:state.slots.findIndex(p => p.peerId === pid) });
   }
   function renderLobbySlots() {
     const el = document.getElementById('lobby-slots'); el.innerHTML = '';
@@ -1807,15 +1832,17 @@
     }
 
     if (data.type === 'hello' && state.isHost) {
-      const i = state.slots.findIndex((s, i) => inMode(i) && (!s.on || s.isBot));
-      if (i < 0) return;
+      const i = [4,1,5,2,6,3,7,0].find(i => inMode(i) && (!state.slots[i].on || state.slots[i].isBot)) ?? -1;
+      if (state.slots.some(p => p.peerId === fromPeerId)) return syncLobby();
+      if (i < 0 || state.playing) return;
       Object.assign(state.slots[i], { on:true, isBot:false, name:String(data.name||'Player').slice(0,18), peerId:fromPeerId });
       syncLobby();
     } else if (data.type === 'move' && state.isHost) {
       const from = state.slots.findIndex(s => s.peerId === fromPeerId);
       if (from >= 0 && !state.playing && moveHuman(from, data.slot)) syncLobby();
     } else if ((data.type === 'lobby' || data.type === 'start') && !state.isHost) {
-      state.gameMode = data.gameMode; applyLineup(data.slots); renderLobbySlots();
+      if (!(data.you >= 0)) return;
+      clearInterval(state.hello); state.gameMode = data.gameMode; applyLineup(data.slots); state.localSlot = data.you; renderLobbySlots();
       document.getElementById('room-state-text').textContent = 'Đã vào phòng, chọn team và chờ chủ phòng bắt đầu';
       if (data.type === 'start') {
         state.playing = true; state.scoreA = 0; state.scoreB = 0; state.round = 1; state.kills = 0; state.headshots = 0;
@@ -1839,6 +1866,9 @@
       if (data.ownerSlot !== state.localSlot) {
         throwGrenade(data.kind, new THREE.Vector3(...data.from), new THREE.Vector3(...data.dir), data.ownerSlot, true);
       }
+    } else if (data.type === 'roundEnd' && !state.isHost) {
+      const won = data.winner >= 0 && isAlly(data.winner, state.localSlot);
+      endRound(won, won ? 'Đội bạn thắng round!' : 'Đối thủ thắng round!', true);
     } else if (data.type === 'ready' && state.isHost) { readySet.add(fromPeerId); checkReady(); }
     else if (data.type === 'countdown' && !state.isHost) startCountdown();
     else if (data.type === 'readyCount' && !state.isHost) showToast(data.text);
@@ -1849,6 +1879,7 @@
     if (typeof Peer === 'undefined') { showToast('Không tải được WebRTC online — hãy chơi Bot ngay!'); return; }
     state.isHost = true; state.localSlot = 0; state.netMode = 'multi';
     state.slots[state.localSlot].name = state.playerName;
+    state.slots.forEach((p,i) => { if (i !== state.localSlot) asBot(i, false); });
     const code = genRoomCode();
     document.getElementById('room-status').style.display = 'block';
     document.getElementById('display-room-code').textContent = code;
@@ -1884,7 +1915,8 @@
     peer = new Peer();
     peer.on('open', () => {
       clientConn = peer.connect('duelzone4-' + code, { reliable: true });
-      clientConn.on('open', () => { clientConn.send({ type: 'hello', name: state.playerName }); });
+      clientConn.on('open', () => { const hi = () => clientConn.send({ type:'hello', name:state.playerName }); hi(); clearInterval(state.hello); state.hello = setInterval(hi, 1500); });
+      clientConn.on('close', () => { clearInterval(state.hello); showToast('Mất kết nối với chủ phòng'); returnToMenu(); });
       clientConn.on('data', (d) => handleNetMessage(d));
     });
     peer.on('error', () => { document.getElementById('room-state-text').textContent = 'Không tìm thấy phòng ' + code; });
@@ -1898,7 +1930,7 @@
   // =========================================================================
   // INPUTS & UI WIRING
   // =========================================================================
-  function requestLock() { try { if (canvas.requestPointerLock) canvas.requestPointerLock(); } catch (e) {} }
+  function requestLock() { try { const p = canvas.requestPointerLock({ unadjustedMovement:true }); if (p && p.catch) p.catch(() => canvas.requestPointerLock()); } catch (e) {} }
   document.addEventListener('pointerlockchange', () => {
     state.pointerLocked = document.pointerLockElement === canvas;
     elClickLock.style.display = (state.roundActive && state.alive && !state.pointerLocked && !('ontouchstart' in window)) ? 'block' : 'none';
@@ -1917,7 +1949,7 @@
   document.addEventListener('mousemove', (e) => {
     if (!state.roundActive || !state.alive) return;
     const sens = state.ads ? 0.0011 : 0.0022;
-    if (state.pointerLocked) { state.yaw -= e.movementX * sens; state.pitch = Math.max(-1.42, Math.min(1.42, state.pitch - e.movementY * sens)); }
+    if (state.pointerLocked) { lx = ly = null; if (Math.abs(e.movementX) > 220 || Math.abs(e.movementY) > 220) return; state.yaw -= e.movementX * sens; state.pitch = Math.max(-1.42, Math.min(1.42, state.pitch - e.movementY * sens)); }
     else if (e.buttons === 1 || e.buttons === 2) {
       if (lx !== null) { state.yaw -= (e.clientX - lx) * sens * 1.4; state.pitch = Math.max(-1.42, Math.min(1.42, state.pitch - (e.clientY - ly) * sens * 1.4)); }
       lx = e.clientX; ly = e.clientY;
@@ -1962,7 +1994,7 @@
 
   document.getElementById('btn-start-bot').addEventListener('click', () => {
     ensureAudio(); savePlayerName();
-    if (peer) { peer.destroy(); peer = null; } state.netMode = 'bot'; state.isHost = true;
+    if (peer && state.netMode === 'multi') { if (!confirm('Rời phòng online để chơi với bot? (Muốn đấu online, chủ phòng bấm BẮT ĐẦU TRẬN)')) return; clearInterval(state.hello); peer.destroy(); peer = null; document.getElementById('room-status').style.display = 'none'; state.slots.forEach((p,i) => { if (i !== state.localSlot) asBot(i, i%4 < 2); }); } state.netMode = 'bot'; state.isHost = true;
     state.botDiff = document.getElementById('bot-diff').value;
     state.slots[state.localSlot].name = state.playerName;
     state.playing = true; state.scoreA = 0; state.scoreB = 0; state.round = 1; state.kills = 0; state.headshots = 0;
@@ -1974,7 +2006,8 @@
   document.getElementById('btn-join-room').addEventListener('click', () => joinRoom(document.getElementById('join-code').value));
   document.getElementById('btn-host-start').addEventListener('click', () => {
     state.playing = true; state.scoreA = 0; state.scoreB = 0; state.round = 1; state.kills = 0; state.headshots = 0;
-    broadcastNet({ type: 'start', gameMode: state.gameMode, slots: lineup() });
+    if (!state.slots.some((p,i) => p.on && inMode(i) && !isAlly(i, state.localSlot))) { state.playing = false; return showToast('Chưa có đối thủ: chờ bạn vào hoặc thêm bot'); }
+    sendEach('start');
     document.getElementById('mode-indicator').textContent = `ONLINE ${state.gameMode.toUpperCase()}`;
     elMenu.style.display = 'none'; elTouch.classList.add('active'); resetRound();
   });
@@ -2030,28 +2063,47 @@
   const RT = renderer.capabilities.isWebGL2 ? THREE.WebGLMultisampleRenderTarget : THREE.WebGLRenderTarget;
   const rt = new RT(2,2), size = new THREE.Vector2(), flatCam = new THREE.OrthographicCamera(-1,1,1,-1,0,1), flat = new THREE.Scene();
   const post = new THREE.ShaderMaterial({
-    uniforms:{ t:{value:rt.texture}, blur:{value:new THREE.Vector2()}, ads:{value:0}, punch:{value:0}, time:{value:0} },
+    uniforms:{ t:{value:rt.texture}, blur:{value:new THREE.Vector2()}, ads:{value:0}, punch:{value:0}, time:{value:0}, bl:{value:null}, dead:{value:0} },
     vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position,1.);}',
-    fragmentShader:`uniform sampler2D t;uniform vec2 blur;uniform float ads,punch,time;varying vec2 v;
+    fragmentShader:`uniform sampler2D t;uniform vec2 blur;uniform sampler2D bl;uniform float ads,punch,time,dead;varying vec2 v;
     void main(){vec2 d=v-.5;vec3 c=vec3(0.),g=vec3(0.);
     for(int i=0;i<6;i++)c+=texture2D(t,v+blur*(float(i)/5.-.5)).rgb;c/=6.;
-    vec2 a=d*(.002+punch*.025);c.r=mix(c.r,texture2D(t,v+a).r,.6);c.b=mix(c.b,texture2D(t,v-a).b,.6);
-    for(int i=0;i<8;i++){float k=float(i)*.785;g+=max(texture2D(t,v+vec2(cos(k),sin(k))*.007).rgb-.75,0.);}c+=g*.22;
+    vec2 a=d*(.0005+punch*.025);c.r=mix(c.r,texture2D(t,v+a).r,.6);c.b=mix(c.b,texture2D(t,v-a).b,.6);
+    c+=texture2D(bl,v).rgb*1.25;c=mix(c,vec3(dot(c,vec3(.3,.6,.1)))*vec3(1.,.82,.8),dead*.7);
     c=(c-.5)*1.08+.5;c*=1.-smoothstep(.32-ads*.14,.78-ads*.2,length(d))*(.45+ads*.45);
-    c+=(fract(sin(dot(v+time,vec2(12.9,78.2)))*43758.5)-.5)*.025;gl_FragColor=vec4(c,1.);}`
+    c+=(fract(sin(dot(v+time,vec2(12.9,78.2)))*43758.5)-.5)*.012;gl_FragColor=vec4(c,1.);}`
   });
   flat.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), post));
+  const ra = new THREE.WebGLRenderTarget(2,2), rb = ra.clone();
+  const blurMat = new THREE.ShaderMaterial({ uniforms:{ t:{value:null}, step:{value:new THREE.Vector2()}, cut:{value:0} }, vertexShader:post.vertexShader,
+    fragmentShader:'uniform sampler2D t;uniform vec2 step;uniform float cut;varying vec2 v;void main(){vec3 s=vec3(0.);for(int i=-6;i<=6;i++){float w=exp(-float(i*i)/14.)/6.6;s+=max(texture2D(t,v+step*float(i)).rgb-cut,0.)*w;}gl_FragColor=vec4(s/(1.-cut),1.);}' });
+  const blurScene = new THREE.Scene(); blurScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), blurMat));
+  function pass(src, dst, x, y, cut) { const u = blurMat.uniforms; u.t.value = src.texture; u.step.value.set(x,y); u.cut.value = cut; renderer.setRenderTarget(dst); renderer.render(blurScene, flatCam); }
+  function deathCam(dt) {
+    const me = playerMeshes[state.localSlot].group, dead = state.playing && !state.alive;
+    post.uniforms.dead.value = dead ? 1 : 0;
+    if (!dead) return;
+    state.deadT = (state.deadT||0) + dt;
+    const d = 2 + Math.min(1, state.deadT/1.2)*4.5, a = state.yaw + state.deadT*.35;
+    camera.position.set(me.position.x + Math.sin(a)*d, 1.6 + d*.55 + me.position.y*.4, me.position.z + Math.cos(a)*d);
+    camera.lookAt(me.position.x, me.position.y + .5, me.position.z);
+    camera.fov = 68; camera.updateProjectionMatrix(); gunGroup.visible = false; elScope.style.display = 'none';
+  }
   const comp = el('compass').getContext('2d');
   let lastYaw = 0, lastPitch = 0;
   function draw(dt) {
     renderer.getDrawingBufferSize(size);
     if (rt.width !== size.x || rt.height !== size.y) rt.setSize(size.x, size.y);
-    const u = post.uniforms, c = v => Math.max(-.025, Math.min(.025, v)), live = state.playing && state.alive;
-    u.blur.value.set(live ? c((state.yaw-lastYaw)*-.25) : 0, live ? c((state.pitch-lastPitch)*-.25) : 0);
+    const u = post.uniforms, c = v => Math.max(-.007, Math.min(.007, v)), live = state.playing && state.alive;
+    u.blur.value.set(live ? c((state.yaw-lastYaw)*-.08) : 0, live ? c((state.pitch-lastPitch)*-.08) : 0);
     lastYaw = state.yaw; lastPitch = state.pitch;
     u.ads.value += ((state.ads ? 1 : 0) - u.ads.value) * Math.min(1, dt*12);
     u.punch.value = Math.max(0, u.punch.value - dt*1.6); u.time.value = (u.time.value + dt) % 10;
+    deathCam(dt);
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
+    const bw = Math.max(2, size.x>>2), bh = Math.max(2, size.y>>2);
+    if (ra.width !== bw || ra.height !== bh) { ra.setSize(bw,bh); rb.setSize(bw,bh); }
+    pass(rt, ra, 1.5/bw, 0, .72); pass(ra, rb, 0, 1.5/bh, 0); u.bl.value = rb.texture;
     renderer.setRenderTarget(null); renderer.render(flat, flatCam);
     el('compass').style.display = state.playing && state.roundActive ? 'block' : 'none';
     const head = ((-state.yaw*180/Math.PI)%360+360)%360;
@@ -2095,7 +2147,7 @@
     const pick = [texes[0], ...rest].slice(0, boards.length), at = Math.floor(rnd()*boards.length);
     boards.forEach((b,i) => { b.material.map = pick[(i+at) % pick.length]; b.material.needsUpdate = true; });
   }
-  placeBoards();
+  placeBoards(); bulletTargets.push(...boards);
 
   // =========================================================================
   // MAIN LOOP
@@ -2264,10 +2316,22 @@
 
     // Animate 4 player models
     for (let i = 0; i < 8; i++) {
-      if (i === state.localSlot) { playerMeshes[i].group.visible = false; continue; }
-      const s = state.slots[i], pm = playerMeshes[i];
-      pm.group.visible = s.alive;
-      if (s.alive) {
+      const s = state.slots[i], pm = playerMeshes[i], g = pm.group;
+      g.rotation.order = 'YXZ';
+      if (!s.alive && s.dead) {
+        const k = s.dead; k.t += dt; g.visible = true; pm.marker.visible = false; k.v.y -= 16*dt;
+        const next = g.position.clone().addScaledVector(k.v, dt);
+        if (!collidesAt(new THREE.Vector3(next.x, 1.2, next.z), .3, 1)) { g.position.x = next.x; g.position.z = next.z; }
+        g.position.y = Math.max(.15, next.y);
+        if (next.y <= .15) { k.v.set(0,0,0); k.spin = 0; }
+        g.rotation.x = k.spin ? g.rotation.x - k.spin*dt : g.rotation.x + (-Math.PI/2 - g.rotation.x)*Math.min(1, dt*6);
+        continue;
+      }
+      g.visible = s.alive && i !== state.localSlot;
+      if (g.visible) {
+        g.rotation.x = 0;
+        const stepN = Math.floor(s.walkPhase / Math.PI);
+        if (stepN !== s.stepN) { s.stepN = stepN; const d = s.pos.distanceTo(state.pos); if (d < 18) sfxStep(1 - d/18); }
         pm.group.position.lerp(s.pos, Math.min(1, dt * 16));
         pm.group.rotation.y = s.yaw;
         pm.group.scale.y += ((s.crouching ? 0.72 : 1.0) - pm.group.scale.y) * Math.min(1, dt * 12);
