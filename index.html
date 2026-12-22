@@ -382,6 +382,16 @@
 .slot-card button{font-size:11px;margin:4px 4px 0 0;cursor:pointer}
 #game-container::after{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse,transparent 55%,rgba(0,0,0,.45))}
 #three-canvas{filter:contrast(1.07) saturate(.9)}
+#game-container::after{display:none}#three-canvas{filter:none}
+.brand-sub,.mode-box p,.controls-bar,#btn-preview-lose,#btn-preview-win{display:none}
+.menu-card{max-width:680px}.menu-card,.mode-box,.slot-card{border-radius:4px;backdrop-filter:blur(8px)}
+.hud-pill,.stat-block,.ammo-box,.score-box,.util-slot,.wep-slot{border-radius:2px;background:rgba(8,12,16,.55);border:0;border-bottom:2px solid rgba(255,255,255,.25)}
+#compass{position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none}
+#banner,#hitdir,#tab-board{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+#banner{top:68%;font:800 24px sans-serif;color:#fff;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .2s;z-index:6}
+#hitdir{width:220px;height:220px;border-radius:50%;border:5px solid transparent;border-top-color:#ff3b46;opacity:0;transition:opacity .4s;z-index:6}
+#tab-board{display:none;z-index:40}
+.sb{background:rgba(8,12,16,.9);color:#fff;border-collapse:collapse;font-size:13px;min-width:min(440px,92vw);margin:8px auto}.sb td,.sb th{padding:4px 10px;text-align:left}.sb .me{background:rgba(255,255,255,.12)}
 </style>
 </head>
 <body>
@@ -485,6 +495,7 @@
     <div class="ov-stat"><div class="ov-stat-v" id="ov-kills">0</div><div class="ov-stat-l">KILLS</div></div>
     <div class="ov-stat"><div class="ov-stat-v" id="ov-hs">0</div><div class="ov-stat-l">HEADSHOT</div></div>
   </div>
+  <div id="end-board"></div>
   <div class="overlay-actions">
     <button class="btn btn-primary" id="btn-next-round" type="button">ROUND TIẾP THEO</button>
     <button class="btn btn-ghost" id="btn-ov-menu" type="button">VỀ MENU</button>
@@ -556,7 +567,7 @@
   </div>
 </div>
 
-<div id="toast"></div>
+<div id="toast"></div><canvas id="compass" width="300" height="24"></canvas><div id="banner"></div><div id="hitdir"></div><div id="tab-board"></div>
 
 <script>
 (() => {
@@ -1166,6 +1177,9 @@
     const ring = new THREE.Mesh(new THREE.RingGeometry(.8,1,40), new THREE.MeshBasicMaterial({ color:0xffe2b0, transparent:true, side:THREE.DoubleSide, depthWrite:false }));
     ring.rotation.x = -Math.PI/2; ring.position.set(p.x,.08,p.z); scene.add(ring);
     fx.push({ m:ring, life:.4, max:.4, size:1, grow:22, vel:new THREE.Vector3(), grav:0 });
+    post.uniforms.punch.value = Math.max(0, 1 - state.pos.distanceTo(p)/22); state.screenShake = Math.max(state.screenShake, post.uniforms.punch.value*.16);
+    const burn = new THREE.Mesh(new THREE.CircleGeometry(2.2,24), new THREE.MeshBasicMaterial({ map:glowTex, color:0x000000, transparent:true, depthWrite:false }));
+    burn.rotation.x = -Math.PI/2; burn.position.set(p.x,.03,p.z); scene.add(burn); fx.push({ m:burn, life:9, max:9, size:1, grow:0, vel:new THREE.Vector3(), grav:0 });
     boomLight.position.copy(p).y += 1; boomLight.intensity = 9;
   }
   function updateFx(dt) {
@@ -1476,6 +1490,8 @@
     if (!s || !s.alive || !state.roundActive) return;
 
     let rem = dmg;
+    (s.by || (s.by = new Set())).add(attackerSlot);
+    if (targetSlot === state.localSlot && attackerSlot !== targetSlot && state.slots[attackerSlot]) hitFrom(state.slots[attackerSlot].pos);
     if (s.ap > 0) {
       const ab = Math.min(s.ap, Math.ceil(rem * 0.5));
       s.ap -= ab; rem -= ab;
@@ -1490,7 +1506,13 @@
     }
 
     if (s.hp <= 0) {
-      s.alive = false;
+      s.alive = false; s.d = (s.d||0) + 1;
+      const killer = state.slots[attackerSlot];
+      if (killer && attackerSlot !== targetSlot) {
+        killer.k = (killer.k||0) + 1;
+        s.by.forEach(i => { if (i !== attackerSlot && state.slots[i] && isAlly(i, attackerSlot)) state.slots[i].a = (state.slots[i].a||0) + 1; });
+        if (attackerSlot === state.localSlot) banner((isHead ? 'HEADSHOT  ' : 'HẠ GỤC  ') + s.name);
+      }
       playerMeshes[targetSlot].group.visible = false;
       const attName = attackerSlot >= 0 ? state.slots[attackerSlot].name : '?';
       addKillfeed(`${attName} [${wepShort}${isHead ? ' • HS' : ''}] ${s.name}`, attackerSlot === state.localSlot || isAlly(attackerSlot, state.localSlot));
@@ -1528,7 +1550,9 @@
   // ROUND FLOW & RANDOM WIN/LOSE SCREENS
   // =========================================================================
   function resetRound() {
-    state.roundActive = true;
+    state.roundActive = true; readySet.clear(); el('end-board').innerHTML = '';
+    state.slots.forEach(p => { p.by = new Set(); if (state.round === 1) p.k = p.d = p.a = 0; });
+    placeBoards();
     state.matchOver = false;
     state.roundTime = ROUND_DURATION;
     state.hp = 100; state.ap = 50; state.alive = true;
@@ -1579,8 +1603,38 @@
     if (youWon) state.scoreA++; else state.scoreB++;
     const finished = state.scoreA >= TARGET_ROUNDS || state.scoreB >= TARGET_ROUNDS;
     state.matchOver = finished;
-    showResultOverlay(youWon, reason, finished);
+    state.t1 = setTimeout(() => {
+      showResultOverlay(youWon, reason, finished);
+      el('btn-next-round').textContent = 'SẴN SÀNG'; el('btn-next-round').disabled = false;
+      el('end-board').innerHTML = board(finished);
+    }, 1000);
     updateHud();
+  }
+
+  const el = id => document.getElementById(id), readySet = new Set();
+  const esc = t => String(t).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+  const pts = p => (p.k||0)*2 + (p.a||0) - (p.d||0)*.01;
+  function board(mvp) {
+    const list = state.slots.filter((p,i) => p.on && inMode(i)).sort((a,b) => pts(b)-pts(a));
+    return (mvp ? `<h2 style="color:#f5c542;text-align:center">★ MVP: ${esc(list[0].name)} ★</h2>` : '') + '<table class="sb"><tr><th>Người chơi</th><th>K</th><th>D</th><th>A</th></tr>' +
+      list.map(p => `<tr class="${p.id===state.localSlot?'me':''}"><td style="color:${state.gameMode==='ffa'?SLOT_HEX[p.id]:p.team===state.slots[state.localSlot].team?'#18e0b7':'#ff4655'}">${esc(p.name)}</td><td>${p.k||0}</td><td>${p.d||0}</td><td>${p.a||0}</td></tr>`).join('') + '</table>';
+  }
+  function startCountdown() {
+    let n = 3; const b = el('btn-next-round'); b.disabled = true; b.textContent = 'VÀO TRẬN SAU 3';
+    clearInterval(state.t2);
+    state.t2 = setInterval(() => {
+      if (--n > 0) { b.textContent = 'VÀO TRẬN SAU ' + n; return; }
+      clearInterval(state.t2);
+      if (state.matchOver) { state.scoreA = state.scoreB = state.kills = state.headshots = 0; state.round = 1; } else state.round++;
+      resetRound();
+    }, 1000);
+  }
+  function checkReady() {
+    if (state.roundActive) return;
+    const need = state.slots.filter((p,i) => p.on && !p.isBot && inMode(i));
+    const n = need.filter(p => readySet.has(p.peerId)).length;
+    if (n >= need.length) { readySet.clear(); broadcastNet({ type:'countdown' }); startCountdown(); }
+    else broadcastNet({ type:'readyCount', text:`${n}/${need.length} sẵn sàng` });
   }
 
   function showResultOverlay(youWon, reason, matchFinished = false) {
@@ -1785,11 +1839,9 @@
       if (data.ownerSlot !== state.localSlot) {
         throwGrenade(data.kind, new THREE.Vector3(...data.from), new THREE.Vector3(...data.dir), data.ownerSlot, true);
       }
-    } else if (data.type === 'nextRound') {
-      if (state.matchOver) { state.scoreA = 0; state.scoreB = 0; state.round = 1; state.kills = 0; state.headshots = 0; }
-      else state.round++;
-      resetRound();
-    }
+    } else if (data.type === 'ready' && state.isHost) { readySet.add(fromPeerId); checkReady(); }
+    else if (data.type === 'countdown' && !state.isHost) startCountdown();
+    else if (data.type === 'readyCount' && !state.isHost) showToast(data.text);
   }
 
   function createRoom() {
@@ -1811,7 +1863,7 @@
     peer.on('connection', (c) => {
       hostConns[c.peer] = c;
       c.on('data', (d) => handleNetMessage(d, c.peer));
-      c.on('close', () => { delete hostConns[c.peer]; const i = state.slots.findIndex(s => s.peerId === c.peer); if (i >= 0) { asBot(i, true); syncLobby(); } });
+      c.on('close', () => { delete hostConns[c.peer]; const i = state.slots.findIndex(s => s.peerId === c.peer); if (i >= 0) { asBot(i, true); syncLobby(); if (state.playing && !state.roundActive && readySet.size) checkReady(); } });
     });
     peer.on('error', () => { document.getElementById('room-state-text').textContent = 'Không kết nối được server online.'; });
   }
@@ -1901,7 +1953,7 @@
   renderLobbySlots();
 
   function returnToMenu() {
-    state.playing = false; state.roundActive = false; state.mouseDown = false; state.ads = false;
+    clearTimeout(state.t1); clearInterval(state.t2); el('tab-board').style.display = 'none'; state.playing = false; state.roundActive = false; state.mouseDown = false; state.ads = false;
     elScope.style.display = 'none'; elHud.style.display = 'none'; elCrosshair.style.display = 'none';
     elOverlay.style.display = 'none'; elClickLock.style.display = 'none'; elSpectateHint.style.display = 'none';
     elFlashOverlay.style.opacity = '0'; elTouch.classList.remove('active'); elMenu.style.display = 'flex';
@@ -1934,11 +1986,12 @@
 
   document.getElementById('btn-preview-lose').addEventListener('click', () => { ensureAudio(); elMenu.style.display = 'none'; showResultOverlay(false, 'Test hiệu ứng thua ngẫu nhiên (mỗi lần bấm sẽ ra câu khác)!', false); });
   document.getElementById('btn-preview-win').addEventListener('click', () => { ensureAudio(); elMenu.style.display = 'none'; showResultOverlay(true, 'Test hiệu ứng thắng ngẫu nhiên (mỗi lần bấm sẽ ra câu khác)!', false); });
-  document.getElementById('btn-next-round').addEventListener('click', () => {
+  el('btn-next-round').addEventListener('click', () => {
     if (!state.playing) { elOverlay.style.display = 'none'; elMenu.style.display = 'flex'; return; }
-    if (state.netMode === 'multi') broadcastNet({ type: 'nextRound' });
-    if (state.matchOver) { state.scoreA = 0; state.scoreB = 0; state.round = 1; state.kills = 0; state.headshots = 0; } else state.round++;
-    resetRound();
+    el('btn-next-round').disabled = true; el('btn-next-round').textContent = 'ĐANG CHỜ MỌI NGƯỜI…';
+    if (state.netMode !== 'multi') return startCountdown();
+    if (state.isHost) { readySet.add('host'); state.slots[state.localSlot].peerId = 'host'; checkReady(); }
+    else broadcastNet({ type:'ready' });
   });
   document.getElementById('btn-ov-menu').addEventListener('click', returnToMenu);
   document.getElementById('btn-exit-match').addEventListener('click', returnToMenu);
@@ -1971,6 +2024,79 @@
     if (code) { document.getElementById('join-code').value = code.toUpperCase(); showToast(`Đã nhận mã phòng: ${code.toUpperCase()} — Nhấn VÀO!`); }
   } catch (e) {}
 
+  const envScene = new THREE.Scene();
+  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10,24,16), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(skyC), side:THREE.BackSide })));
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(envScene).texture;
+  const RT = renderer.capabilities.isWebGL2 ? THREE.WebGLMultisampleRenderTarget : THREE.WebGLRenderTarget;
+  const rt = new RT(2,2), size = new THREE.Vector2(), flatCam = new THREE.OrthographicCamera(-1,1,1,-1,0,1), flat = new THREE.Scene();
+  const post = new THREE.ShaderMaterial({
+    uniforms:{ t:{value:rt.texture}, blur:{value:new THREE.Vector2()}, ads:{value:0}, punch:{value:0}, time:{value:0} },
+    vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position,1.);}',
+    fragmentShader:`uniform sampler2D t;uniform vec2 blur;uniform float ads,punch,time;varying vec2 v;
+    void main(){vec2 d=v-.5;vec3 c=vec3(0.),g=vec3(0.);
+    for(int i=0;i<6;i++)c+=texture2D(t,v+blur*(float(i)/5.-.5)).rgb;c/=6.;
+    vec2 a=d*(.002+punch*.025);c.r=mix(c.r,texture2D(t,v+a).r,.6);c.b=mix(c.b,texture2D(t,v-a).b,.6);
+    for(int i=0;i<8;i++){float k=float(i)*.785;g+=max(texture2D(t,v+vec2(cos(k),sin(k))*.007).rgb-.75,0.);}c+=g*.22;
+    c=(c-.5)*1.08+.5;c*=1.-smoothstep(.32-ads*.14,.78-ads*.2,length(d))*(.45+ads*.45);
+    c+=(fract(sin(dot(v+time,vec2(12.9,78.2)))*43758.5)-.5)*.025;gl_FragColor=vec4(c,1.);}`
+  });
+  flat.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), post));
+  const comp = el('compass').getContext('2d');
+  let lastYaw = 0, lastPitch = 0;
+  function draw(dt) {
+    renderer.getDrawingBufferSize(size);
+    if (rt.width !== size.x || rt.height !== size.y) rt.setSize(size.x, size.y);
+    const u = post.uniforms, c = v => Math.max(-.025, Math.min(.025, v)), live = state.playing && state.alive;
+    u.blur.value.set(live ? c((state.yaw-lastYaw)*-.25) : 0, live ? c((state.pitch-lastPitch)*-.25) : 0);
+    lastYaw = state.yaw; lastPitch = state.pitch;
+    u.ads.value += ((state.ads ? 1 : 0) - u.ads.value) * Math.min(1, dt*12);
+    u.punch.value = Math.max(0, u.punch.value - dt*1.6); u.time.value = (u.time.value + dt) % 10;
+    renderer.setRenderTarget(rt); renderer.render(scene, camera);
+    renderer.setRenderTarget(null); renderer.render(flat, flatCam);
+    el('compass').style.display = state.playing && state.roundActive ? 'block' : 'none';
+    const head = ((-state.yaw*180/Math.PI)%360+360)%360;
+    comp.clearRect(0,0,300,24); comp.fillStyle = '#fff'; comp.font = '12px sans-serif'; comp.textAlign = 'center';
+    for (let a = 0; a < 360; a += 15) { const x = 150 + (((a-head+540)%360)-180)*2; comp.fillText(a%90 ? '·' : ['B','Đ','N','T'][a/90], x, 16); }
+    comp.fillRect(149,0,2,5);
+  }
+  function banner(t) { const b = el('banner'); b.textContent = t; b.style.opacity = 1; clearTimeout(b._t); b._t = setTimeout(() => b.style.opacity = 0, 1600); }
+  function hitFrom(p) {
+    const h = el('hitdir'), dx = p.x-state.pos.x, dz = p.z-state.pos.z;
+    const ang = Math.atan2(dx*Math.cos(state.yaw) - dz*Math.sin(state.yaw), -dx*Math.sin(state.yaw) - dz*Math.cos(state.yaw));
+    h.style.transform = `translate(-50%,-50%) rotate(${ang}rad)`; h.style.opacity = .9; clearTimeout(h._t); h._t = setTimeout(() => h.style.opacity = 0, 600);
+  }
+  window.addEventListener('keydown', e => { if (e.code !== 'Tab' || !state.playing) return; e.preventDefault(); el('tab-board').innerHTML = board(false); el('tab-board').style.display = 'block'; });
+  window.addEventListener('keyup', e => { if (e.code === 'Tab') el('tab-board').style.display = 'none'; });
+
+  // Bảng quảng cáo easter egg
+  const ADS = ['SÓI ĐẦU XÙ IS GOD','NÔN LÀM ĐẦU TUẤT THÂN HỢI','HUY PHAM DEP TRAI SO 1 THE GIOI','HƯƠNG NGU','FAT SIT > PHAM DUC TAI','RONALDO > MESSI','SA TỊ','MƯỜI GIÓ','CR7 IS GOAT','VY # -> THƯ'];
+  function adTex(text) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
+    g.fillStyle = '#141a22'; g.fillRect(0,0,512,256); g.strokeStyle = '#8b8f96'; g.lineWidth = 8; g.strokeRect(4,4,504,248);
+    const art = /SÓI|CR7|RONALDO|VY/.test(text), poly = (p, col) => { g.fillStyle = col; g.beginPath(); p.split(' ').forEach(q => g.lineTo(...q.split(',').map(Number))); g.fill(); };
+    if (text.includes('SÓI')) { g.fillStyle = '#d9dde3'; g.beginPath(); g.arc(95,90,62,0,7); g.fill(); poly('30,235 70,170 80,120 105,85 135,45 138,62 122,85 140,90 118,112 125,160 150,235','#05070a'); }
+    else if (text.includes('VY')) { g.fillStyle = '#a8323e'; g.font = '150px serif'; g.fillText('♥',30,180); poly('88,60 108,110 82,135 105,190 96,192 70,135 96,108 78,62','#141a22'); }
+    else if (art) { g.fillStyle = '#e8e4da'; g.beginPath(); g.arc(95,55,20,0,7); g.fill(); poly('72,80 118,80 160,140 145,150 112,112 112,155 145,225 125,232 95,170 65,232 45,225 78,155 78,112 45,150 30,140','#e8e4da'); g.fillStyle = '#141a22'; g.font = 'bold 30px sans-serif'; g.fillText('7',87,120); }
+    g.fillStyle = '#eee9dc'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center';
+    const x = art ? 340 : 256, w = art ? 300 : 460, lines = [''];
+    for (const word of text.split(' ')) { const t = (lines[lines.length-1] + ' ' + word).trim(); if (g.measureText(t).width > w && lines[lines.length-1]) lines.push(word); else lines[lines.length-1] = t; }
+    lines.forEach((l,i) => g.fillText(l, x, 140 + (i-(lines.length-1)/2)*48, w));
+    return new THREE.CanvasTexture(c);
+  }
+  const texes = ADS.map(adTex);
+  const boards = [[-14,4,33.3],[14,4,-33.3],[33.3,4,-8],[-33.3,4,8],[-25,5,13],[25,5,-13]].map(p => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(6,3), new THREE.MeshBasicMaterial({ color:0xbbbbbb, side:THREE.DoubleSide }));
+    m.position.set(...p); m.lookAt(Math.abs(p[0]) > 33 ? 0 : p[0], p[1], Math.abs(p[2]) > 33 ? 0 : p[2] - Math.sign(p[2])); scene.add(m); return m;
+  });
+  function placeBoards() {
+    let seed = state.round*7919 + [...el('display-room-code').textContent].reduce((a,ch) => a + ch.charCodeAt(0), 0);
+    const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+    const rest = texes.slice(1).map(t => [rnd(),t]).sort((a,b) => a[0]-b[0]).map(a => a[1]);
+    const pick = [texes[0], ...rest].slice(0, boards.length), at = Math.floor(rnd()*boards.length);
+    boards.forEach((b,i) => { b.material.map = pick[(i+at) % pick.length]; b.material.needsUpdate = true; });
+  }
+  placeBoards();
+
   // =========================================================================
   // MAIN LOOP
   // =========================================================================
@@ -1985,7 +2111,7 @@
       menuAng += dt * 0.13;
       camera.position.set(Math.sin(menuAng) * 22, 8.2, Math.cos(menuAng) * 22);
       camera.lookAt(0, 1.8, 0);
-      renderer.render(scene, camera);
+      draw(dt);
       return;
     }
 
@@ -2166,7 +2292,7 @@
       if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
     }
 
-    renderer.render(scene, camera);
+    draw(dt);
   }
   requestAnimationFrame(animate);
 })();
