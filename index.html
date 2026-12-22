@@ -296,14 +296,25 @@
         <button class="btn btn-primary" id="btn-start-bot" type="button">BẮT ĐẦU TRẬN NGAY</button>
       </div>
       <div class="mode-box">
-        <h3>Tính năng mới nổi bật</h3>
-        <p style="font-size:12px;color:var(--muted);line-height:1.5;">
-          • <b>Banner Sói Cô Độc</b>: "SÓI ĐẦU XÙ IS GOD" treo trên nóc nhà &amp; cổng.<br/>
-          • <b>Xe Jeep lái được [E]</b>: Đâm kẻ thù gây 85 dame.<br/>
-          • <b>Thính rơi giữa trận</b>: Nhặt <b>Bazooka (2 đạn)</b> + <b>Giáp 75</b>.<br/>
-          • <b>Hồ nước bơi được</b> &amp; <b>Cầu đi lên được</b>.
-        </p>
-        <button class="btn btn-gold" id="btn-preview-booyah" type="button">Test BOOYAH Top 1</button>
+        <h3>🌐 Online Chơi Cùng Bạn Bè</h3>
+        <p style="font-size:12px;color:var(--muted);">Tạo phòng P2P &amp; gửi link mời cho bạn bè (tối đa 20 người, slot trống tự điền Bot).</p>
+        <button class="btn btn-teal" id="btn-create-room" type="button">TẠO PHÒNG &amp; LẤY LINK MỜI</button>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="join-code" placeholder="Mã phòng (6 ký tự)" maxlength="10" style="text-transform:uppercase;font-weight:700;" />
+          <button class="btn btn-primary" id="btn-join-room" type="button" style="white-space:nowrap;">VÀO</button>
+        </div>
+        <div id="room-status" style="display:none;background:rgba(0,0,0,0.45);border:1px solid var(--border);border-radius:7px;padding:9px;font-size:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong id="display-room-code" style="color:var(--gold);font-family:monospace;font-size:16px;letter-spacing:2px;">------</strong>
+            <span id="room-state-text" style="color:var(--teal);font-weight:700;">Chờ bạn bè...</span>
+          </div>
+          <div style="display:flex;gap:6px;margin-top:6px;">
+            <input type="text" id="invite-link-input" readonly style="font-size:11px;color:var(--teal);" />
+            <button class="btn btn-teal" id="btn-copy-link" type="button" style="padding:6px 10px;font-size:11px;">COPY</button>
+            <button class="btn btn-gold" id="btn-host-start" type="button" style="display:none;padding:6px 10px;font-size:11px;">CHƠI</button>
+          </div>
+        </div>
+        <button class="btn btn-ghost" id="btn-preview-booyah" type="button" style="font-size:11px;padding:7px;">Test BOOYAH Top 1</button>
       </div>
     </div>
     <div class="controls-bar">
@@ -517,13 +528,87 @@
   // Bridge side railings
   addBox(-4.3, 4.0, 31, 0.35, 1.2, 22, barrierMat); addBox(4.3, 4.0, 31, 0.35, 1.2, 22, barrierMat);
 
+  // Walkable platforms (2nd-floor balconies, rooftops & multi-floor tower ramps)
+  const walkablePlatforms = [];
+  function addPlatform(minX, maxX, minZ, maxZ, yStart, yEnd, axis) {
+    walkablePlatforms.push({ minX, maxX, minZ, maxZ, yStart, yEnd, axis });
+  }
+
+  // Rolling hills on outer campus + flat plains in middle
+  function hillHeight(x, z) {
+    const d = Math.hypot(x, z);
+    if (d < 56) return 0; // flat central plains
+    const blend = Math.min(1, (d - 56) / 36);
+    const h = (Math.sin(x * 0.045) * Math.cos(z * 0.042) * 3.8 + Math.sin(x * 0.025 + z * 0.03) * 2.2 + 2.4) * blend;
+    return Math.max(0, h);
+  }
+
+  // Build visible hill mounds on outer campus
+  const hillMat = new THREE.MeshStandardMaterial({ color: 0x5d724e, roughness: 0.96 });
+  [[-98, 25, 26, 7.5], [102, -45, 28, 8.2], [-35, -108, 30, 7.2], [95, 92, 24, 6.8], [-105, -55, 24, 6.5]].forEach(([hx, hz, hr, hh]) => {
+    const mound = new THREE.Mesh(new THREE.SphereGeometry(hr, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), hillMat);
+    mound.scale.set(1, hh / hr, 1); mound.position.set(hx, 0, hz); mound.receiveShadow = true; scene.add(mound);
+  });
+
+  // 2-Story Balcony / Rooftop Platforms + Sloped Staircases on enterable landmarks
+  const stairMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.78 });
+  function addSecondFloor(lm) {
+    const y2 = 4.2;
+    // Exterior ramp on east side going up to balcony
+    const rx = lm.x + lm.w / 2 + 2.2;
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.35, 11), stairMat);
+    ramp.position.set(rx, y2 / 2, lm.z + 2); ramp.rotation.x = Math.atan2(y2, 10.5); ramp.receiveShadow = true; scene.add(ramp);
+    addPlatform(rx - 1.9, rx + 1.9, lm.z - 3.5, lm.z + 7.5, y2, 0, 'z');
+    // Walkable rooftop / balcony deck
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(lm.w + 4.4, 0.4, lm.d + 2), stairMat);
+    deck.position.set(lm.x + 1.5, y2, lm.z); deck.castShadow = true; deck.receiveShadow = true; scene.add(deck);
+    addPlatform(lm.x - lm.w / 2 - 0.7, lm.x + lm.w / 2 + 3.7, lm.z - lm.d / 2 - 1, lm.z + lm.d / 2 + 1, y2 + 0.2, y2 + 0.2, 'flat');
+    // Low parapet railing on rooftop for sniper peeking
+    const rMat = new THREE.MeshStandardMaterial({ color: 0x334155 });
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(lm.w + 1, 0.9, 0.4), rMat);
+    rail.position.set(lm.x, y2 + 0.65, lm.z + lm.d / 2 + 0.8); scene.add(rail);
+  }
+  LANDMARKS.filter(l => l.enter).forEach(addSecondFloor);
+
+  // Multi-floor High-Rise Tower (3 levels: 0 -> 4.2m -> 8.4m) near Campus Center
+  const towerX = 28, towerZ = -28, tw = 11;
+  const towerFloorMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 });
+  [4.2, 8.4].forEach((ty, idx) => {
+    const fl = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.45, tw), towerFloorMat);
+    fl.position.set(towerX, ty, towerZ); fl.castShadow = true; fl.receiveShadow = true; scene.add(fl);
+    addPlatform(towerX - tw/2, towerX + tw/2, towerZ - tw/2, towerZ + tw/2, ty + 0.22, ty + 0.22, 'flat');
+    // Ramp up to this floor
+    const rx = towerX + tw/2 + 2.0;
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, 10), stairMat);
+    ramp.position.set(rx, ty - 2.1, towerZ); ramp.rotation.x = idx === 0 ? 0.4 : -0.4; scene.add(ramp);
+    addPlatform(rx - 1.7, rx + 1.7, towerZ - 5, towerZ + 5, idx === 0 ? ty + 0.2 : ty - 4.0, idx === 0 ? ty - 4.0 : ty + 0.2, 'z');
+  });
+  // Corner pillars of high-rise
+  [[-5,-5],[5,-5],[-5,5],[5,5]].forEach(([ox,oz]) => addBox(towerX+ox, 4.4, towerZ+oz, 0.9, 8.8, 0.9, stairMat));
+
+  // Extra dense campus kiosks, guard booths & shipping containers
+  const contColors = [0x465a42, 0x2e4f6e, 0x7d4132, 0x52525b];
+  [[-42,-36],[-32,62],[42,58],[48,-28],[-52,22],[22,-54],[-22,52],[55,22]].forEach(([cx,cz], i) => {
+    addBox(cx, 1.5, cz, i%2===0?8.5:3.4, 3.0, i%2===0?3.4:8.5, new THREE.MeshStandardMaterial({ color: contColors[i%4], roughness: 0.6 }));
+  });
+
   function getGroundHeight(x, z) {
+    let h = hillHeight(x, z);
     if (Math.abs(x) < 4.4) {
-      if (z >= 20 && z <= 42) return 3.45;
-      if (z >= 12 && z < 20) return ((z - 12) / 8) * 3.45;
-      if (z > 42 && z <= 50) return ((50 - z) / 8) * 3.45;
+      if (z >= 20 && z <= 42) h = Math.max(h, 3.45);
+      else if (z >= 12 && z < 20) h = Math.max(h, ((z - 12) / 8) * 3.45);
+      else if (z > 42 && z <= 50) h = Math.max(h, ((50 - z) / 8) * 3.45);
     }
-    return 0;
+    for (const pl of walkablePlatforms) {
+      if (x >= pl.minX && x <= pl.maxX && z >= pl.minZ && z <= pl.maxZ) {
+        if (pl.axis === 'flat') h = Math.max(h, pl.yStart);
+        else if (pl.axis === 'z') {
+          const t = (z - pl.minZ) / Math.max(0.1, pl.maxZ - pl.minZ);
+          h = Math.max(h, pl.yStart + (pl.yEnd - pl.yStart) * t);
+        }
+      }
+    }
+    return h;
   }
 
   // Build Enterable Hollow Buildings & Solid Compounds
@@ -704,7 +789,7 @@
     t.hp = Math.max(0, t.hp - rem); t.hitFlash = 0.14;
     if (targetId === state.localSlot) { state.hp = t.hp; state.ap = t.ap; elDmgFlash.style.opacity = '0.9'; clearTimeout(applyDamage._f); applyDamage._f = setTimeout(()=>{elDmgFlash.style.opacity='0';},150); }
     if (t.hp <= 0) {
-      t.alive = false; t.deaths++; playerMeshes[targetId].group.visible = false;
+      t.alive = false; t.deaths++; playerMeshes[targetId].group.visible = false; dropLootBox(t.pos.x, t.pos.z);
       const att = state.players[attackerId];
       if (att && attackerId !== targetId) att.kills++;
       t.damagedBy.forEach(aid => { if (aid !== attackerId && state.players[aid]) state.players[aid].assists++; });
@@ -724,6 +809,23 @@
       else endRound(false, `${w ? w.name : 'Địch'} chiến thắng!`);
     }
   }
+  const lootBoxes = [];
+  function dropLootBox(x, z) {
+    const g = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.5, 0.75), new THREE.MeshStandardMaterial({ color: 0xf5c542, roughness: 0.35, metalness: 0.4 }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 18), new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = -0.22;
+    g.add(box, ring); g.position.set(x, getGroundHeight(x, z) + 0.35, z); scene.add(g);
+    lootBoxes.push({ mesh: g, pos: g.position.clone() });
+  }
+  function startReload() {
+    const w = WEAPONS[state.weaponIdx];
+    if (w.isMelee || w.isRocket || state.reloading || !state.roundActive || !state.alive) return;
+    if (state.ammo[state.weaponIdx] >= w.magSize || state.reserve[state.weaponIdx] <= 0) return;
+    state.reloading = true; state.reloadTimer = w.reloadTime; state.ads = false; updateScopeOverlays();
+    const sb = document.getElementById('status-banner'); sb.textContent = 'ĐANG THAY ĐẠN...'; sb.style.display = 'block';
+    playTone(300, 480, 0.08, 'square', 0.07); setTimeout(() => playTone(520, 320, 0.08, 'square', 0.07), 450);
+  }
   function shootWeapon() {
     if (!state.roundActive || !state.alive || state.drivingVehicle || state.reloading || state.fireCooldown > 0 || state.brPhase === 'plane' || state.brPhase === 'parachute') return;
     const w = WEAPONS[state.weaponIdx]; ensureAudio();
@@ -738,7 +840,7 @@
       }
       return;
     }
-    if (state.ammo[state.weaponIdx] <= 0) return;
+    if (state.ammo[state.weaponIdx] <= 0) { startReload(); return; }
     state.ammo[state.weaponIdx]--; state.fireCooldown = w.fireRate; sfxGun(state.weaponIdx, false);
     muzzleFlash.visible = true; setTimeout(()=>{muzzleFlash.visible=false;},55);
 
@@ -908,6 +1010,7 @@
         switchWeapon(4); showToast('🎉 ĐÃ NHẶT THÍNH: BAZOOKA (2 ĐẠN) + GIÁP 75!', 4000);
       }
     }
+    if (e.code === 'KeyR') startReload();
     if (e.code === 'Digit1') switchWeapon(0); if (e.code === 'Digit2') switchWeapon(1); if (e.code === 'Digit3') switchWeapon(2);
     if (e.code === 'Digit4') switchWeapon(3); if (e.code === 'Digit5') switchWeapon(4);
     if (e.code === 'KeyG') throwGrenade('he'); if (e.code === 'KeyF') throwGrenade('flash'); if (e.code === 'KeyQ') throwGrenade('smoke');
@@ -918,6 +1021,56 @@
   // UI listeners
   document.querySelectorAll('.mode-pill').forEach(p => p.addEventListener('click', () => { document.querySelectorAll('.mode-pill').forEach(x=>x.classList.remove('active')); p.classList.add('active'); state.gameMode = p.dataset.mode; document.getElementById('br-config-row').style.display = state.gameMode==='br'?'flex':'none'; }));
   document.getElementById('br-player-count').addEventListener('input', e => { state.brPlayerCount = Number(e.target.value); document.getElementById('br-count-label').textContent = state.brPlayerCount; });
+  // PeerJS Online Multiplayer Restore
+  let peer = null, clientConn = null; const hostConns = {};
+  function broadcastNet(msg, skip = null) {
+    if (hostConns) Object.entries(hostConns).forEach(([id, c]) => { if (id !== skip && c && c.open) try { c.send(msg); } catch(e){} });
+    if (clientConn && clientConn.open) try { clientConn.send(msg); } catch(e){}
+  }
+  document.getElementById('btn-create-room').addEventListener('click', () => {
+    if (typeof Peer === 'undefined') { showToast('Không tải được WebRTC online!'); return; }
+    const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+    document.getElementById('room-status').style.display = 'block';
+    document.getElementById('display-room-code').textContent = code;
+    document.getElementById('invite-link-input').value = `${window.location.href.split('?')[0]}?room=${code}`;
+    document.getElementById('room-state-text').textContent = 'Đang chờ bạn bè...';
+    document.getElementById('btn-host-start').style.display = 'inline-flex';
+    if (peer) peer.destroy();
+    peer = new Peer('duelzone4-' + code);
+    peer.on('open', () => { document.getElementById('room-state-text').textContent = 'Sẵn sàng! Gửi link mời bạn bè.'; });
+    peer.on('connection', c => {
+      hostConns[c.peer] = c;
+      document.getElementById('room-state-text').textContent = `Đã kết nối: ${Object.keys(hostConns).length + 1} người!`;
+      c.on('data', d => {
+        if (d.type === 'state' && state.players[d.slot]) { state.players[d.slot].pos.set(d.x, d.y||0, d.z); state.players[d.slot].yaw = d.yaw; }
+        if (d.type === 'hit') applyDamage(d.target, d.dmg, d.hs, d.wep, d.att);
+        broadcastNet(d, c.peer);
+      });
+    });
+    peer.on('error', () => { document.getElementById('room-state-text').textContent = 'Lỗi kết nối P2P (kiểm tra mạng).'; });
+  });
+  document.getElementById('btn-join-room').addEventListener('click', () => {
+    const code = document.getElementById('join-code').value.trim().toUpperCase();
+    if (code.length < 4 || typeof Peer === 'undefined') { showToast('Nhập mã phòng hợp lệ!'); return; }
+    document.getElementById('room-status').style.display = 'block';
+    document.getElementById('display-room-code').textContent = code;
+    document.getElementById('room-state-text').textContent = 'Đang kết nối vào phòng...';
+    if (peer) peer.destroy();
+    peer = new Peer();
+    peer.on('open', () => {
+      clientConn = peer.connect('duelzone4-' + code, { reliable: true });
+      clientConn.on('open', () => { document.getElementById('room-state-text').textContent = 'Đã vào phòng! Chờ chủ phòng bắt đầu.'; });
+      clientConn.on('data', d => { if (d.type === 'start') startMatch(); });
+    });
+  });
+  document.getElementById('btn-copy-link').addEventListener('click', () => {
+    const inp = document.getElementById('invite-link-input');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(() => showToast('Đã copy link mời!'));
+    else { inp.select(); try { document.execCommand('copy'); showToast('Đã copy link!'); } catch(e){} }
+  });
+  document.getElementById('btn-host-start').addEventListener('click', () => { broadcastNet({ type: 'start' }); startMatch(); });
+  try { const rc = new URLSearchParams(window.location.search).get('room'); if (rc) { document.getElementById('join-code').value = rc.toUpperCase(); showToast('Đã nhận mã phòng mời: ' + rc.toUpperCase()); } } catch(e){}
+
   document.getElementById('btn-start-bot').addEventListener('click', startMatch);
   document.getElementById('btn-jump-plane').addEventListener('click', jumpFromPlane);
   document.getElementById('btn-preview-booyah').addEventListener('click', () => { ensureAudio(); elMenu.style.display = 'none'; state.gameMode = 'br'; state.players = [{id:0,name:'Sói Đầu Xù',kills:9,deaths:0,assists:2,alive:true}]; endRound(true,'TOP 1'); });
@@ -971,15 +1124,17 @@
         if (state.pos.y <= 1.65) { state.pos.y = 1.65; state.brPhase = 'ground'; elCrosshair.style.display = 'block'; showToast('Đã hạ cánh!'); }
       } else if (state.drivingVehicle) {
         const v = state.drivingVehicle;
-        const accel = (state.keys.KeyW ? 1 : state.keys.KeyS ? -1 : 0) * (state.keys.ShiftLeft ? 28 : 19);
-        v.speed = (v.speed + accel * dt) * 0.94;
-        if (Math.abs(v.speed) > 0.4) v.yaw += (state.keys.KeyA ? 1 : state.keys.KeyD ? -1 : 0) * 1.9 * dt * Math.sign(v.speed);
-        v.pos.x += Math.sin(v.yaw) * v.speed * dt; v.pos.z += Math.cos(v.yaw) * v.speed * dt;
+        const accel = (state.keys.KeyW ? 1 : state.keys.KeyS ? -1 : 0) * (state.keys.ShiftLeft ? 34 : 24);
+        v.speed = Math.max(-10, Math.min(20.0, (v.speed + accel * dt) * 0.965)); // 20.0 * 4 = 80 KM/H max!
+        if (Math.abs(v.speed) > 0.4) v.yaw += (state.keys.KeyA ? 1 : state.keys.KeyD ? -1 : 0) * 2.0 * dt * Math.sign(v.speed);
+        v.pos.x = Math.max(-BR_HALF+2, Math.min(BR_HALF-2, v.pos.x + Math.sin(v.yaw) * v.speed * dt));
+        v.pos.z = Math.max(-BR_HALF+2, Math.min(BR_HALF-2, v.pos.z + Math.cos(v.yaw) * v.speed * dt));
+        v.pos.y = getGroundHeight(v.pos.x, v.pos.z);
         v.mesh.position.copy(v.pos); v.mesh.rotation.y = v.yaw;
-        state.pos.set(v.pos.x, 2.2, v.pos.z);
-        camera.position.set(v.pos.x - Math.sin(v.yaw)*9.5, 5.2, v.pos.z - Math.cos(v.yaw)*9.5);
-        camera.lookAt(v.pos.x, 1.4, v.pos.z);
-        document.getElementById('veh-speed').textContent = Math.round(Math.abs(v.speed) * 4.2);
+        state.pos.set(v.pos.x, v.pos.y + 2.2, v.pos.z);
+        camera.position.set(v.pos.x - Math.sin(v.yaw)*9.8, v.pos.y + 5.4, v.pos.z - Math.cos(v.yaw)*9.8);
+        camera.lookAt(v.pos.x, v.pos.y + 1.4, v.pos.z);
+        document.getElementById('veh-speed').textContent = Math.min(80, Math.round(Math.abs(v.speed) * 4.0));
         // Vehicle ram enemy damage!
         if (v.ramCd > 0) v.ramCd -= dt;
         if (Math.abs(v.speed) > 5 && v.ramCd <= 0) {
@@ -1012,6 +1167,24 @@
         state.pos.y += state.vel.y * dt;
         if (state.pos.y <= gH + eyeH) { state.pos.y = gH + eyeH; state.vel.y = 0; state.onGround = true; }
         if (state.fireCooldown > 0) state.fireCooldown -= dt;
+        if (state.reloading) {
+          state.reloadTimer -= dt;
+          if (state.reloadTimer <= 0) {
+            const w = WEAPONS[state.weaponIdx];
+            const take = Math.min(w.magSize - state.ammo[state.weaponIdx], state.reserve[state.weaponIdx]);
+            state.ammo[state.weaponIdx] += take; state.reserve[state.weaponIdx] -= take;
+            state.reloading = false; document.getElementById('status-banner').style.display = 'none'; updateHud();
+          }
+        }
+        // Pick up dropped enemy ammo/medkit loot boxes
+        for (let li = lootBoxes.length - 1; li >= 0; li--) {
+          const lb = lootBoxes[li]; lb.mesh.rotation.y += dt * 2;
+          if (state.pos.distanceTo(lb.pos) < 2.6) {
+            scene.remove(lb.mesh); lootBoxes.splice(li, 1);
+            state.reserve[0] += 25; state.reserve[1] += 5; state.reserve[2] += 15; state.utils.heal++;
+            sfxHeal(); showToast('Loot xác địch: +25 AKM, +5 AWP, +15 GHOST, +1 Heal!'); updateHud();
+          }
+        }
         if (state.mouseDown && WEAPONS[state.weaponIdx].auto && state.fireCooldown <= 0) shootWeapon();
         camera.fov += ((state.ads ? WEAPONS[state.weaponIdx].adsFov : state.sprinting ? 82 : 72) - camera.fov) * Math.min(1, dt*14); camera.updateProjectionMatrix();
         state.screenShake = Math.max(0, state.screenShake - dt * 0.3);
