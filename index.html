@@ -2069,7 +2069,7 @@
     void main(){vec2 d=v-.5;vec3 c=vec3(0.),g=vec3(0.);
     for(int i=0;i<6;i++)c+=texture2D(t,v+blur*(float(i)/5.-.5)).rgb;c/=6.;
     vec2 a=d*(.0005+punch*.025);c.r=mix(c.r,texture2D(t,v+a).r,.6);c.b=mix(c.b,texture2D(t,v-a).b,.6);
-    c+=texture2D(bl,v).rgb*1.25;c=mix(c,vec3(dot(c,vec3(.3,.6,.1)))*vec3(1.,.82,.8),dead*.7);
+    c+=texture2D(bl,v).rgb*0.55;c=mix(c,vec3(dot(c,vec3(.3,.6,.1)))*vec3(1.,.82,.8),dead*.7);
     c=(c-.5)*1.08+.5;c*=1.-smoothstep(.32-ads*.14,.78-ads*.2,length(d))*(.45+ads*.45);
     c+=(fract(sin(dot(v+time,vec2(12.9,78.2)))*43758.5)-.5)*.012;gl_FragColor=vec4(c,1.);}`
   });
