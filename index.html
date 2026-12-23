@@ -6,6 +6,16 @@
 <title>DUEL ZONE — 2v2 &amp; 4P Solo Tactical FPS</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+/* TURN: dán thông tin lấy từ dashboard.metered.ca vào 2 ô dưới đây */
+const TURN_USER = 'ec3f6b6ef74fee5f39b6d5eb';
+const TURN_PASS = '51ey6RvYu7eoYsZ1';
+if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
+  urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp',
+         'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'],
+  username: TURN_USER, credential: TURN_PASS
+}];
+</script>
 <style>
   :root {
     --bg-dark: #090d13;
@@ -2466,7 +2476,7 @@
       config: Object.assign({}, customConfig, {
         iceServers: [...DEFAULT_ICE_SERVERS, ...configuredIce, ...extra],
         iceCandidatePoolSize: 8,
-        iceTransportPolicy: 'all',
+        iceTransportPolicy: location.search.includes('relay=1') ? 'relay' : 'all',
         bundlePolicy: 'max-bundle',
         sdpSemantics: 'unified-plan'
       })
