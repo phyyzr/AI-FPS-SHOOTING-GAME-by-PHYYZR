@@ -630,7 +630,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   // =========================================================================
   const LOSE_QUOTES = [
     'CON CHÓ NGU ĂN CỨT',
-    'THẰNG NGU',
+    'CHỊU',
     'TRÌNH NGANG TUẤT',
     'ĐẦN NGANG MU',
     'TUỔI',
@@ -640,29 +640,29 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     'TAY GỖ CHÍNH HIỆU',
     'BẮN NHƯ MÙ',
     'GÀ CÔNG NGHIỆP',
-    'QUÁ NON VÀ XANH',
-    'AI CHO CẦM SÚNG VẬY?',
-    'VỀ TẬP BẮN BOT ĐI',
-    'ĐỈNH CAO CỦA SỰ TẠ',
-    'HỌC LẠI LỚP 1 BẮN SÚNG',
-    'NHỤC NHƯ CẢ ĐỜI CHƯA THẮNG'
+    'XÓN CHƯA EM',
+    'NGU',
+    'TẬP BẮN BOT ĐI',
+    'ĐỈNH CAO SI TẠ',
+    'TRUYỀN NHÂN DALOT',
+    'NHỤC THÌ VL'
   ];
 
   const WIN_QUOTES = [
     'TỐT',
-    'TUẤT',
+    'TRÌNH TIỆM CẬN HUYPHAM',
     'ĐẲNG CẤP CỦA SÓI ĐẦU XÙ',
     'GOAT',
-    'SA TỊ',
+    '6H53',
     'SIUUUUU!',
-    'VÔ ĐỐI TRONG PHÒNG',
-    'TRÙM CUỐI XUẤT HIỆN',
-    'TAY TO NHẤT SEVER',
-    'HỦY DIỆT TOÀN BỘ',
-    'QUÁ ĐỈNH CAO',
-    'ĐẲNG CẤP THẾ GIỚI',
+    'KUYNH',
+    'HOÀNG ĐẾ TRỞ VỀ NHÀ',
+    'CỨU TINH CỦA MU',
+    'DAMM BRO!',
+    'ĐẲNG CẤP',
+    'WORLD-CLASS',
     'BẮN NHƯ HACK',
-    'KHÔNG CÓ ĐỐI THỦ'
+    'MẤT NGỦ VÌ KHÔNG ĐỐI THỦ'
   ];
 
   const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -2425,7 +2425,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   window.addEventListener('keyup', e => { if (e.code === 'Tab') el('tab-board').style.display = 'none'; });
 
   // Bảng quảng cáo easter egg
-  const ADS = ['SÓI ĐẦU XÙ IS GOD','NÔN LÀM ĐẦU TUẤT THÂN HỢI','HUY PHAM DEP TRAI SO 1 THE GIOI','HƯƠNG NGU','FAT SIT > PHAM DUC TAI','RONALDO > MESSI','SA TỊ','MƯỜI GIÓ','CR7 IS GOAT','VY # -> THƯ'];
+  const ADS = ['SÓI ĐẦU XÙ IS GOD','NÔN LÀM ĐẦU TUẤT THÂN HỢI','HUY PHAM DEP TRAI SO 1 THE GIOI','HƯƠNG NGU','FAT SIT > PHAM DUC TAI','RONALDO > MESSI','SA TỊ','MƯỜI GIÓ','CR7 IS GOAT','VƯ THY','TÔN LONG LINH','MẶT CHUỘT = MÂN ĐÀN','TÔI GỬI VÀO NGỌN GIÓ, THẸN THÙNG CHỮ MU, RỒI ĐỂ VÀO NGỌN GIÓ, GIÓ BẢO MÁ THẰNG NGU', 'TRƯƠNG CỦ TẤM'];
   function adTex(text) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
     g.fillStyle = '#141a22'; g.fillRect(0,0,512,256); g.strokeStyle = '#8b8f96'; g.lineWidth = 8; g.strokeRect(4,4,504,248);
@@ -4113,7 +4113,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     const netNow=Date.now()+(state.netMode==='multi'?finite(state.hostTimeOffset,0):0);
     // Local visual flash and slow movement are evaluated on every client.
     const localFlash=dzZoneAt(state.pos.x,state.pos.z,'flash');
-    if(localFlash&&!state._dzInsideFlash&&netNow>=dzFlashCooldownUntil){
+    if(localFlash&&!state._dzInsideFlash&&netNow>=dzFlashCooldownUntil&&finite(dz2FlashDampUntil[localFlash.id])<=netNow){
       state.blindLevel=Math.max(state.blindLevel,.82);dzFlashCooldownUntil=netNow+6500;
       playNoiseBurst(.28,1200,.1,'lowpass');playTone(1200,440,.18,'sine',.08);
     }
@@ -4280,6 +4280,526 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     else dzHostResolveSpecial(state.localSlot);
   }
   window.addEventListener('keydown',e=>{if(e.code==='KeyX'&&state.playing&&state.roundActive){e.preventDefault();if(!e.repeat)dzUseSpecial();}});
+
+  // ======================================================================
+  // DUEL ZONE PATCH PACK 2 — WARNINGS, FLARES, SPATIAL CUES, BOUNTY, STATS
+  // Additive protocol-2 extension. Host remains the authority for shared state.
+  // ======================================================================
+  const DZ2_VERSION = '2026.12.23-r2';
+  const DZ2_ZONE_WARNING_MS = 4200;
+  const DZ2_BOUNTY_REFRESH_MS = 5200;
+  const DZ2_BOUNTY_RADIUS = 20;
+  const DZ2_MAX_FLARES = 6;
+  const DZ2_MAX_CRATERS = 8;
+  const DZ2_MAX_ROCKET_TRAILS = 6;
+  const DZ2_AUDIO_RADII = Object.freeze({ step: 18, bazooka: 44, supply: 36 });
+
+  let dz2PendingZoneWarning = null;
+  let dz2Bounty = null;
+  let dz2BountySyncAt = 0;
+  let dz2KillSeq = 0;
+  let dz2AirdropLastPos = null;
+  let dz2LastLocalZone = '';
+  const dz2SeenEvents = new Set();
+  const dz2StepAt = Object.create(null);
+  const dz2FlashDampUntil = Object.create(null);
+  const dz2Stats = { damage: 0, zoneHits: 0, shots: 0, hits: 0 };
+  const dz2Radar = { angle: 0, level: 0, until: 0, type: '' };
+
+  // UI: warning panel, bounty compass/radar, compact spectator statistics.
+  const dz2Style = document.createElement('style');
+  dz2Style.textContent = `
+    #dz2-zone-warning{position:fixed;top:82px;left:50%;transform:translateX(-50%);z-index:61;display:none;min-width:210px;padding:8px 14px;border:1px solid rgba(255,255,255,.6);border-radius:9px;background:rgba(8,13,20,.86);color:#fff;text-align:center;font:900 12px/1.25 system-ui;letter-spacing:1px;pointer-events:none;box-shadow:0 5px 24px rgba(0,0,0,.35)}
+    #dz2-zone-warning .dz2-count{display:block;margin-top:3px;font-size:22px;letter-spacing:0;font-variant-numeric:tabular-nums}
+    #dz2-zone-warning.dz2-pulse{animation:dz2WarnPulse .58s ease-in-out infinite alternate}
+    @keyframes dz2WarnPulse{from{box-shadow:0 0 0 rgba(255,255,255,0);filter:brightness(.9)}to{box-shadow:0 0 22px currentColor;filter:brightness(1.3)}}
+    #dz2-bounty{position:fixed;top:calc(50% + 58px);left:50%;transform:translateX(-50%);z-index:40;display:none;padding:3px 8px;border-radius:5px;background:rgba(9,15,22,.72);border:1px solid rgba(255,190,75,.45);color:#ffd477;font:800 9px/1.35 system-ui;letter-spacing:.8px;pointer-events:none;white-space:nowrap}
+    #dz2-radar{position:fixed;left:50%;top:50%;width:68px;height:68px;transform:translate(-50%,-50%);z-index:39;display:none;border:1px solid rgba(120,220,255,.45);border-radius:50%;pointer-events:none;opacity:.95}
+    #dz2-radar:before{content:'';position:absolute;inset:8px;border:1px dashed rgba(120,220,255,.22);border-radius:50%}
+    #dz2-radar-arrow{position:absolute;left:50%;top:4px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:12px solid #86e6ff;transform-origin:50% 30px;filter:drop-shadow(0 0 4px #36bde9)}
+    #dz2-stats{display:none;margin:9px auto 0;padding:8px 10px;max-width:260px;border:1px solid rgba(120,210,255,.25);border-radius:8px;background:rgba(5,12,20,.78);color:#e8f4ff;text-align:left;font:700 10px/1.55 system-ui}
+    #dz2-stats strong{color:#8de9ff;font-size:11px;letter-spacing:.8px}
+    #dz2-stats .dz2-stat-row{display:flex;justify-content:space-between;gap:16px;color:#aebed0}
+    #dz2-stats b{color:#fff;font-variant-numeric:tabular-nums}
+    @media(max-width:700px){#dz2-zone-warning{top:58px;min-width:180px;padding:6px 10px}#dz2-radar{width:58px;height:58px}#dz2-radar-arrow{transform-origin:50% 25px}}
+  `;
+  document.head.appendChild(dz2Style);
+  document.body.insertAdjacentHTML('beforeend',
+    '<div id="dz2-zone-warning" aria-live="assertive"><span id="dz2-zone-warning-label">ZONE WARNING</span><span class="dz2-count" id="dz2-zone-count">4</span></div>' +
+    '<div id="dz2-bounty">BOUNTY: KILL LEADER · AREA APPROXIMATE</div>' +
+    '<div id="dz2-radar"><div id="dz2-radar-arrow"></div></div>');
+  const dz2WarningEl = document.getElementById('dz2-zone-warning');
+  const dz2WarningLabelEl = document.getElementById('dz2-zone-warning-label');
+  const dz2WarningCountEl = document.getElementById('dz2-zone-count');
+  const dz2BountyEl = document.getElementById('dz2-bounty');
+  const dz2RadarEl = document.getElementById('dz2-radar');
+  const dz2RadarArrowEl = document.getElementById('dz2-radar-arrow');
+  const dz2SpecPanel = document.getElementById('spectator-panel');
+  if (dz2SpecPanel && !document.getElementById('dz2-stats')) {
+    dz2SpecPanel.insertAdjacentHTML('beforeend',
+      '<div id="dz2-stats"><strong>THỐNG KÊ ROUND</strong>' +
+      '<div class="dz2-stat-row"><span>Sát thương gây ra</span><b id="dz2-stat-damage">0</b></div>' +
+      '<div class="dz2-stat-row"><span>Số lần tiếp xúc zone</span><b id="dz2-stat-zone">0</b></div>' +
+      '<div class="dz2-stat-row"><span>Độ chính xác</span><b id="dz2-stat-accuracy">0%</b></div></div>');
+  }
+
+  function dz2NetNow(){ return Date.now() + (state.netMode === 'multi' ? finite(state.hostTimeOffset, 0) : 0); }
+  function dz2ValidHostPacket(data){
+    if (!data || typeof data !== 'object' || typeof data.type !== 'string') return false;
+    if (data.protocol && data.protocol !== 2) return false;
+    if (activeRoomCode && data.roomCode && data.roomCode !== activeRoomCode) return false;
+    if (data.matchId && state.matchId && data.matchId !== state.matchId) return false;
+    if (Number.isFinite(Number(data.roundId)) && Number(data.roundId) !== state.roundId) return false;
+    return true;
+  }
+  function dz2RememberEvent(id){
+    if (!id) return true;
+    const key = String(id);
+    if (dz2SeenEvents.has(key)) return false;
+    dz2SeenEvents.add(key);
+    if (dz2SeenEvents.size > 180) dz2SeenEvents.delete(dz2SeenEvents.values().next().value);
+    return true;
+  }
+
+  // A pooled beacon: one beam + one ground ring per slot, no per-frame allocations.
+  const dz2FlarePool = [];
+  const dz2FlareById = Object.create(null);
+  (function initDz2FlarePool(){
+    const beamGeo = new THREE.CylinderGeometry(.13, .42, 6.8, 7, 1, true);
+    const ringGeo = new THREE.TorusGeometry(.85, .045, 5, 24);
+    for (let i=0;i<DZ2_MAX_FLARES;i++) {
+      const group = new THREE.Group();
+      const beamMat = new THREE.MeshBasicMaterial({color:0xffb23f,transparent:true,opacity:.2,depthWrite:false,side:THREE.DoubleSide});
+      const ringMat = new THREE.MeshBasicMaterial({color:0xffd37b,transparent:true,opacity:.85,depthWrite:false});
+      const beam = new THREE.Mesh(beamGeo,beamMat); beam.position.y=3.45; group.add(beam);
+      const ring = new THREE.Mesh(ringGeo,ringMat); ring.rotation.x=Math.PI/2; ring.position.y=.08; group.add(ring);
+      group.visible=false; scene.add(group);
+      dz2FlarePool.push({group,beamMat,ringMat,id:null,kind:'supply',expiresAt:0,startedAt:0});
+    }
+  })();
+  function dz2ReleaseFlare(id){
+    const f=dz2FlareById[String(id)]; if(!f)return;
+    f.group.visible=false; f.id=null; delete dz2FlareById[String(id)];
+  }
+  function dz2AcquireFlare(id,x,z,kind='supply',duration=8000){
+    if(!id)return;
+    const key=String(id);
+    let f=dz2FlareById[key];
+    if(!f){f=dz2FlarePool.find(q=>!q.id)||dz2FlarePool.reduce((a,b)=>a.expiresAt<b.expiresAt?a:b);if(f.id)delete dz2FlareById[f.id];f.id=key;dz2FlareById[key]=f;}
+    f.kind=kind==='bazooka'?'bazooka':'supply'; f.startedAt=dz2NetNow();
+    f.expiresAt=f.startedAt+Math.max(1200,Math.min(40000,finite(duration,8000)));
+    f.group.position.set(finite(x),0,finite(z)); f.group.visible=true;
+    const color=f.kind==='bazooka'?0xff8a22:0x35e0c0;
+    f.beamMat.color.setHex(color); f.ringMat.color.setHex(color);
+    return f;
+  }
+  function dz2UpdateFlares(now){
+    for(const f of dz2FlarePool){
+      if(!f.id||!f.group.visible)continue;
+      if(now>=f.expiresAt){dz2ReleaseFlare(f.id);continue;}
+      const pulse=.72+.28*Math.sin(now*.004+(f.startedAt%1000));
+      f.beamMat.opacity=(f.kind==='bazooka'?.22:.13)*pulse;
+      f.ringMat.opacity=.55+.35*pulse;
+      f.group.rotation.y+=.002;
+    }
+  }
+
+  // A small fixed-size decal pool for scorch marks; oldest mark is reused.
+  const dz2CraterPool=[]; let dz2CraterCursor=0;
+  (function initDz2CraterPool(){
+    const discGeo=new THREE.CircleGeometry(1,20), ringGeo=new THREE.RingGeometry(.78,1,20);
+    for(let i=0;i<DZ2_MAX_CRATERS;i++){
+      const group=new THREE.Group();
+      const discMat=new THREE.MeshBasicMaterial({color:0x302b27,transparent:true,opacity:.36,depthWrite:false,side:THREE.DoubleSide});
+      const ringMat=new THREE.MeshBasicMaterial({color:0xb66b3b,transparent:true,opacity:.26,depthWrite:false,side:THREE.DoubleSide});
+      const disc=new THREE.Mesh(discGeo,discMat);disc.rotation.x=-Math.PI/2;disc.position.y=.025;group.add(disc);
+      const ring=new THREE.Mesh(ringGeo,ringMat);ring.rotation.x=-Math.PI/2;ring.position.y=.03;group.add(ring);
+      group.visible=false;scene.add(group);dz2CraterPool.push({group,discMat,ringMat,age:0,life:0,maxLife:1});
+    }
+  })();
+  function dz2AddCrater(x,z,scale=1){
+    const c=dz2CraterPool[dz2CraterCursor++%dz2CraterPool.length];
+    c.group.position.set(finite(x),0,finite(z));c.group.rotation.y=Math.random()*Math.PI*2;
+    const sc=Math.max(.7,Math.min(1.6,finite(scale,1)));c.group.scale.set(sc,1,sc);
+    c.age=0;c.life=13;c.maxLife=13;c.group.visible=true;c.discMat.opacity=.34;c.ringMat.opacity=.22;
+  }
+  function dz2UpdateCraters(dt){
+    for(const c of dz2CraterPool){if(!c.group.visible)continue;c.age+=dt;if(c.age>=c.life){c.group.visible=false;continue;}const fade=Math.min(1,(c.life-c.age)/2.6);c.discMat.opacity=.34*fade;c.ringMat.opacity=.22*fade;}
+  }
+
+  // Fixed-size rocket line pool. The visual is cosmetic; the host still decides hit/state.
+  const dz2RocketPool=[]; let dz2RocketCursor=0;
+  (function initDz2RocketPool(){
+    for(let i=0;i<DZ2_MAX_ROCKET_TRAILS;i++){
+      const makeLine=(color,opacity)=>{
+        const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(6),3));
+        const mat=new THREE.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false});
+        const line=new THREE.Line(geo,mat);line.frustumCulled=false;line.visible=false;scene.add(line);return {line,geo,mat};
+      };
+      dz2RocketPool.push({outer:makeLine(0x9aa4aa,.4),inner:makeLine(0xffb65c,.95),from:new THREE.Vector3(),to:new THREE.Vector3(),head:new THREE.Vector3(),age:0,life:.58,id:null});
+    }
+  })();
+  function dz2SetLine(item,a,b){const at=item.geo.attributes.position;at.setXYZ(0,a.x,a.y,a.z);at.setXYZ(1,b.x,b.y,b.z);at.needsUpdate=true;item.line.visible=true;}
+  function dz2SpawnRocketTrail(from,to,id){
+    if(!Array.isArray(from)||from.length<3||!Array.isArray(to)||to.length<2)return;
+    if(!dz2RememberEvent('rocket:'+id))return;
+    const r=dz2RocketPool[dz2RocketCursor++%dz2RocketPool.length];
+    r.from.set(finite(from[0]),finite(from[1],1.35),finite(from[2]));r.to.set(finite(to[0]),.75,finite(to[1]));
+    r.age=0;r.life=.58;r.id=id||null;r.outer.mat.opacity=.42;r.inner.mat.opacity=.92;
+    dz2SetLine(r.outer,r.from,r.from);dz2SetLine(r.inner,r.from,r.from);
+  }
+  function dz2UpdateRockets(dt){
+    for(const r of dz2RocketPool){if(r.age>=r.life)continue;r.age+=dt;const t=Math.min(1,r.age/r.life);const eased=1-Math.pow(1-t,1.5);const head=r.head.copy(r.from).lerp(r.to,eased);dz2SetLine(r.outer,r.from,head);dz2SetLine(r.inner,r.from,head);const fade=Math.max(0,1-t);r.outer.mat.opacity=.42*fade;r.inner.mat.opacity=.92*fade;if(t>=1){r.outer.line.visible=false;r.inner.line.visible=false;}}
+  }
+  function dz2ClearRocketTrails(){
+    dz2RocketPool.forEach(r=>{r.age=r.life;r.outer.line.visible=false;r.inner.line.visible=false;});
+  }
+  function dz2ClearVisualPools(){
+    dz2ClearRocketTrails();
+    dz2CraterPool.forEach(c=>{c.group.visible=false;c.age=c.life;});
+    dz2FlarePool.forEach(f=>{f.group.visible=false;if(f.id)delete dz2FlareById[f.id];f.id=null;});
+    dz2PendingZoneWarning=null;dz2WarningEl.style.display='none';dz2Bounty=null;dz2BountyEl.style.display='none';dz2RadarEl.style.display='none';
+    Object.keys(dz2FlashDampUntil).forEach(k=>delete dz2FlashDampUntil[k]);
+  }
+
+  // Warning is host-scheduled and transmitted with its planned zone coordinates.
+  function dz2ZoneWarningPayload(){return dz2PendingZoneWarning?Object.assign({},dz2PendingZoneWarning):null;}
+  function dz2ReceiveZoneWarning(data,announce=true){
+    if(!data||!data.id||!DZ_ZONE_TYPES.includes(data.type))return;
+    const warn={id:String(data.id),type:data.type,x:finite(data.x),z:finite(data.z),radius:Math.max(3,Math.min(15,finite(data.radius,DZ_ZONE_RADIUS))),startAt:finite(data.startAt)};
+    if(!warn.startAt||warn.startAt<dz2NetNow()-300)return;
+    if(dz2PendingZoneWarning&&dz2PendingZoneWarning.id===warn.id)return;
+    dz2PendingZoneWarning=warn;
+    if(announce){showEventBanner(`${dzZoneLabel(warn.type)} — SẮP KÍCH HOẠT`,1700);playTone(warn.type==='flash'?1000:warn.type==='slow'?460:300,warn.type==='flash'?1320:190,.2,'triangle',.09);}
+  }
+  function dz2UpdateWarning(now){
+    if(!dz2PendingZoneWarning){dz2WarningEl.style.display='none';return;}
+    const w=dz2PendingZoneWarning,remain=Math.max(0,(w.startAt-now)/1000),seconds=Math.ceil(remain);
+    if(remain<=0){dz2WarningEl.style.display='none';return;}
+    const color=w.type==='slow'?'#5dbbff':w.type==='flash'?'#ffe17b':'#d09aff';
+    dz2WarningEl.style.color=color;dz2WarningEl.style.borderColor=color;dz2WarningEl.style.display='block';dz2WarningEl.classList.add('dz2-pulse');
+    dz2WarningLabelEl.textContent=`⚠ ${dzZoneLabel(w.type)} SẮP XUẤT HIỆN`;
+    dz2WarningCountEl.textContent=`${seconds}s`;
+  }
+  const dz2OldSpawnRandomZone=dzSpawnRandomZone;
+  dzSpawnRandomZone=function(){
+    if(state.netMode==='multi'&&!state.isHost)return;
+    const centers=[[-15,-7],[15,7],[-15,8],[15,-8],[0,0],[-4,20],[4,-20]];
+    const c=centers[Math.floor(Math.random()*centers.length)];
+    const type=DZ_ZONE_TYPES[dzZoneCycle++%DZ_ZONE_TYPES.length];
+    const startAt=dz2NetNow()+DZ2_ZONE_WARNING_MS;
+    const warning={id:`zone-${state.matchId}-${state.roundId}-${dzZoneCycle}`,type,x:c[0],z:c[1],radius:DZ_ZONE_RADIUS,startAt};
+    if(dzZones.length>=2)removeDzZone(dzZones[0].id);
+    dz2ReceiveZoneWarning(warning,true);
+    if(state.netMode==='multi')broadcastNet({type:'dz2ZoneWarning',warning});
+  };
+  function dz2StartPendingZone(){
+    if(!dz2PendingZoneWarning||(state.netMode==='multi'&&!state.isHost))return;
+    const w=dz2PendingZoneWarning;if(dz2NetNow()<w.startAt)return;
+    const zone={id:w.id,type:w.type,x:w.x,z:w.z,radius:w.radius,endsAt:w.startAt+DZ_ZONE_DURATION_MS};
+    dz2PendingZoneWarning=null;dz2WarningEl.style.display='none';
+    createDzZone(zone,true);
+    if(state.netMode==='multi')broadcastNet({type:'zoneStart',zone});
+  }
+
+  const dz2OldRemoveZone=removeDzZone;
+  removeDzZone=function(id){dz2OldRemoveZone(id);delete dz2FlashDampUntil[String(id)];};
+  // Flare lifecycle follows the existing airdrop/loot messages, so old clients still work.
+  const dz2OldCreateAirdrop=dzCreateAirdrop;
+  dzCreateAirdrop=function(data,announce=false){
+    dz2OldCreateAirdrop(data,announce);
+    if(data&&data.id){dz2AirdropLastPos={x:finite(data.x),z:finite(data.z)};const dur=Math.max(1500,finite(data.expiresAt,dz2NetNow()+35000)-dz2NetNow());dz2AcquireFlare(`air:${data.id}`,data.x,data.z,data.kind||'bazooka',dur);if(announce)dz2SpatialCueAt('supply',data.x,data.z);}
+  };
+  const dz2OldRemoveAirdrop=dzRemoveAirdrop;
+  dzRemoveAirdrop=function(){const id=dzAirdrop&&dzAirdrop.id;dz2OldRemoveAirdrop();if(id)dz2ReleaseFlare(`air:${id}`);};
+  const dz2OldCreateLoot=dzCreateLoot;
+  dzCreateLoot=function(data){dz2OldCreateLoot(data);if(data&&data.id)dz2AcquireFlare(`loot:${data.id}`,data.x,data.z,'supply',Math.max(1800,finite(data.expiresAt,dz2NetNow()+8000)-dz2NetNow())>9000?8500:Math.max(1800,finite(data.expiresAt,dz2NetNow()+8000)-dz2NetNow()));};
+  const dz2OldRemoveLoot=dzRemoveLoot;
+  dzRemoveLoot=function(id){dz2OldRemoveLoot(id);dz2ReleaseFlare(`loot:${id}`);};
+
+  // Spatial audio + visual directional radar. Radar works even when audio is locked/muted.
+  function dz2ShowRadar(angle,level,type){
+    const now=performance.now(),v=Math.max(0,Math.min(1,finite(level)));
+    if(v<.08)return;
+    if(now<dz2Radar.until&&v<dz2Radar.level*.72)return;
+    dz2Radar.angle=finite(angle);dz2Radar.level=v;dz2Radar.until=now+900;dz2Radar.type=type||'';
+    dz2RadarEl.style.display='block';dz2RadarEl.style.opacity=String(.38+.58*v);
+    dz2RadarArrowEl.style.transform=`rotate(${dz2Radar.angle}rad)`;
+    dz2RadarArrowEl.style.borderBottomColor=type==='bazooka'?'#ffb35c':type==='supply'?'#54e9c4':'#86e6ff';
+  }
+  function dz2SpatialCueAt(type,x,z){
+    const dx=finite(x)-state.pos.x,dz=finite(z)-state.pos.z,dist=Math.hypot(dx,dz);
+    const radius=DZ2_AUDIO_RADII[type]||24;if(!Number.isFinite(dist)||dist>radius)return;
+    const yaw=finite(state.yaw),forward=(-Math.sin(yaw)*dx-Math.cos(yaw)*dz)/Math.max(.001,dist),right=(Math.cos(yaw)*dx-Math.sin(yaw)*dz)/Math.max(.001,dist);
+    const angle=Math.atan2(right,forward),level=Math.max(.12,1-dist/radius);
+    dz2ShowRadar(angle,level,type);
+    if(state.muted||!audioCtx||audioCtx.state!=='running')return;
+    try{
+      const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+      const panner=audioCtx.createPanner?audioCtx.createPanner():null;
+      const stereo=(!panner&&audioCtx.createStereoPanner)?audioCtx.createStereoPanner():null;
+      const freq=type==='step'?155:type==='bazooka'?92:620;
+      osc.type=type==='step'?'triangle':'sine';osc.frequency.setValueAtTime(freq,audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(45,freq*.72),audioCtx.currentTime+.11);
+      gain.gain.setValueAtTime((type==='step'?.035:type==='bazooka'?.12:.065)*level,audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.14);
+      osc.connect(gain);
+      if(panner){
+        panner.panningModel='HRTF';panner.distanceModel='inverse';panner.refDistance=1;panner.maxDistance=radius;panner.rolloffFactor=1.25;
+        if(panner.positionX){panner.positionX.setValueAtTime(right*dist,audioCtx.currentTime);panner.positionY.setValueAtTime(0,audioCtx.currentTime);panner.positionZ.setValueAtTime(-forward*dist,audioCtx.currentTime);}
+        else panner.setPosition(right*dist,0,-forward*dist);
+        gain.connect(panner);panner.connect(bus());
+      }else if(stereo){stereo.pan.value=Math.max(-1,Math.min(1,right));gain.connect(stereo);stereo.connect(bus());}
+      else gain.connect(bus());
+      osc.start();osc.stop(audioCtx.currentTime+.15);
+    }catch(e){/* WebAudio unavailable: directional visual indicator remains active. */}
+  }
+  function dz2SpatialCueSlot(type,slot){const p=state.slots[slot];if(p)dz2SpatialCueAt(type,p.pos.x,p.pos.z);}
+  const dz2OldApplyRemoteState=applyRemoteState;
+  applyRemoteState=function(data){
+    dz2OldApplyRemoteState(data);
+    if(data&&data.moving&&validSlot(data.slot)&&Number(data.slot)!==state.localSlot){
+      const i=Number(data.slot),now=performance.now();
+      if(now-finite(dz2StepAt[i],0)>420){dz2StepAt[i]=now;dz2SpatialCueSlot('step',i);}
+    }
+  };
+
+  // Track local performance stats. Accuracy is guarded for zero shots.
+  function dz2RefreshStats(){
+    const panel=document.getElementById('dz2-stats');if(!panel)return;
+    const acc=dz2Stats.shots>0?Math.round(dz2Stats.hits/dz2Stats.shots*100):0;
+    const a=document.getElementById('dz2-stat-damage'),b=document.getElementById('dz2-stat-zone'),c=document.getElementById('dz2-stat-accuracy');
+    if(a)a.textContent=String(Math.round(dz2Stats.damage));if(b)b.textContent=String(dz2Stats.zoneHits);if(c)c.textContent=`${Math.min(100,acc)}%`;
+  }
+  function dz2ResetStats(){dz2Stats.damage=0;dz2Stats.zoneHits=0;dz2Stats.shots=0;dz2Stats.hits=0;dz2LastLocalZone='';dz2RefreshStats();const p=document.getElementById('dz2-stats');if(p)p.style.display='none';}
+  const dz2OldShootWeapon=shootWeapon;
+  shootWeapon=function(){
+    const idx=state.weaponIdx,before=finite(state.ammo[idx],0);
+    dz2OldShootWeapon();
+    if(finite(state.ammo[idx],before)<before){dz2Stats.shots++;dz2RefreshStats();}
+  };
+  const dz2OldApplyDamage=applyDamageToSlot;
+  applyDamageToSlot=function(targetSlot,dmg,isHead,wepShort,attackerSlot){
+    const beforeAlive=!!(state.slots[targetSlot]&&state.slots[targetSlot].alive);
+    if(Number(attackerSlot)===Number(state.localSlot)&&Number(targetSlot)!==Number(state.localSlot)&&finite(dmg)>0){dz2Stats.damage+=finite(dmg);dz2Stats.hits++;dz2RefreshStats();}
+    dz2OldApplyDamage(targetSlot,dmg,isHead,wepShort,attackerSlot);
+    const killed=beforeAlive&&state.slots[targetSlot]&&!state.slots[targetSlot].alive;
+    if(killed&&(state.netMode!=='multi'||state.isHost)){
+      const killer=validSlot(attackerSlot)?state.slots[attackerSlot]:null,target=state.slots[targetSlot];
+      const eventId=`kill-${state.matchId}-${state.roundId}-${targetSlot}-${++dz2KillSeq}`;
+      const event={type:'dz2Killfeed',eventId,killer:killer?killer.name:'ZONE',target:target?target.name:'PLAYER',weapon:String(wepShort||'ZONE').slice(0,22),head:!!isHead};
+      if(state.netMode==='multi')broadcastNet(event);
+      dz2UpdateBounty(true);
+    }
+  };
+  const dz2OldAddKillfeed=addKillfeed;
+  addKillfeed=function(text,isWin,isHeadshot=false){
+    if(state.netMode==='multi'&&!state.isHost)return; // Clients render the host-authored killfeed event only.
+    dz2OldAddKillfeed(text,isWin,isHeadshot);
+  };
+  const dz2OldCycleSpectator=cycleSpectator;
+  cycleSpectator=function(dir){const before=state.spectatorTarget;dz2OldCycleSpectator(dir);if(before!==state.spectatorTarget)dz2ClearRocketTrails();};
+  const dz2OldUpdateSpectatorCamera=updateSpectatorCamera;
+  updateSpectatorCamera=function(dt){const before=state.spectatorTarget;dz2OldUpdateSpectatorCamera(dt);if(before!==state.spectatorTarget)dz2ClearRocketTrails();};
+  const dz2OldActivateSpectator=activateSpectatorMode;
+  activateSpectatorMode=function(){
+    dz2OldActivateSpectator();
+    const p=document.getElementById('dz2-stats');
+    if(p){p.style.display=(state.gameMode==='ffa'&&!state.alive&&state.roundActive)?'block':'none';dz2RefreshStats();}
+  };
+
+  // Host-owned bounty state only reveals a coarse grid cell and a wide radius.
+  function dz2BuildBounty(){
+    const live=state.slots.map((p,i)=>({p,i})).filter(o=>o.p.on&&o.p.alive&&inMode(o.i));
+    const carrier=live.filter(o=>finite(o.p.specialAmmo,0)>0).sort((a,b)=>finite(b.p.specialAmmo)-finite(a.p.specialAmmo))[0];
+    let target=carrier,reason='BAZOOKA CARRIER';
+    if(!target){target=live.slice().sort((a,b)=>finite(b.p.k)-finite(a.p.k))[0];reason='KILL LEADER';if(!target||finite(target.p.k)<=0)return null;}
+    // Snap to a 14m grid; do not send an exact player coordinate.
+    const gx=Math.round(target.p.pos.x/14)*14,gz=Math.round(target.p.pos.z/14)*14;
+    return {reason,x:gx,z:gz,radius:DZ2_BOUNTY_RADIUS,expiresAt:dz2NetNow()+11500};
+  }
+  function dz2ApplyBounty(data){
+    if(!data||!Number.isFinite(Number(data.x))||!Number.isFinite(Number(data.z))){dz2Bounty=null;dz2BountyEl.style.display='none';return;}
+    dz2Bounty={slot:-1,reason:data.reason==='BAZOOKA CARRIER'?'BAZOOKA CARRIER':'KILL LEADER',x:Math.max(-ARENA_HALF,Math.min(ARENA_HALF,finite(data.x))),z:Math.max(-ARENA_HALF,Math.min(ARENA_HALF,finite(data.z))),radius:Math.max(14,Math.min(28,finite(data.radius,DZ2_BOUNTY_RADIUS))),expiresAt:finite(data.expiresAt,dz2NetNow()+8000)};
+    dz2BountyEl.textContent=`BOUNTY: ${dz2Bounty.reason} · KHU VỰC ƯỚC LƯỢNG`;
+    dz2BountyEl.style.display=state.playing&&state.roundActive?'block':'none';
+  }
+  function dz2UpdateBounty(force=false){
+    if(state.netMode==='multi'&&!state.isHost)return;
+    const now=dz2NetNow();if(!force&&now-dz2BountySyncAt<DZ2_BOUNTY_REFRESH_MS)return;dz2BountySyncAt=now;
+    const next=dz2BuildBounty();
+    if(!next){if(dz2Bounty){dz2Bounty=null;if(state.netMode==='multi')broadcastNet({type:'dz2Bounty',bounty:null});}return;}
+    const changed=!dz2Bounty||next.slot!==dz2Bounty.slot||next.x!==dz2Bounty.x||next.z!==dz2Bounty.z||next.reason!==dz2Bounty.reason;
+    dz2Bounty=next;dz2BountyEl.textContent=`BOUNTY: ${next.reason} · KHU VỰC ƯỚC LƯỢNG`;
+    dz2BountyEl.style.display=state.playing&&state.roundActive?'block':'none';
+    if(state.netMode==='multi')broadcastNet({type:'dz2Bounty',bounty:next});
+  }
+
+  // Host-authoritative Bazooka resolution; network payload carries cosmetic trail endpoints.
+  dzHostResolveSpecial=function(slot){
+    const p=state.slots[slot];if(!p||!p.alive||finite(p.specialAmmo,0)<=0||!state.roundActive)return false;
+    p.specialAmmo=0;
+    const yaw=finite(p.yaw)-Math.PI;
+    const x=Math.max(-ARENA_HALF+2,Math.min(ARENA_HALF-2,p.pos.x-Math.sin(yaw)*19));
+    const z=Math.max(-ARENA_HALF+2,Math.min(ARENA_HALF-2,p.pos.z-Math.cos(yaw)*19));
+    const from=[p.pos.x-Math.sin(yaw)*.55,1.4,p.pos.z-Math.cos(yaw)*.55];
+    const eventId=`supply-${state.matchId}-${state.roundId}-${slot}-${Date.now()}`;
+    dz2SpatialCueSlot('bazooka',slot);dz2SpawnRocketTrail(from,[x,z],eventId);dz2AddCrater(x,z,1.25);
+    boom(new THREE.Vector3(x,.7,z));sfxExplosion();
+    for(let i=0;i<8;i++){
+      const t=state.slots[i];if(!t.on||!inMode(i)||!t.alive||isAlly(slot,i))continue;
+      const dist=Math.hypot(t.pos.x-x,t.pos.z-z);
+      if(dist<6.5){const dmg=Math.max(0,Math.round(130*(1-dist/6.5)));if(dmg>0){applyDamageToSlot(i,dmg,false,'SUPPLY',slot);if(state.netMode==='multi')broadcastNet({type:'hit',targetSlot:i,dmg,isHead:false,wep:'SUPPLY',attackerSlot:slot,eventId:`${eventId}-${i}`});}}
+    }
+    if(state.netMode==='multi'){
+      broadcastNet({type:'specialUse',x,z,eventId,ownerSlot:slot,from});
+      broadcastNet({type:'specialAmmo',slot,amount:0});
+    }
+    dzUpdateSpecialHud();dz2UpdateBounty(true);return true;
+  };
+
+  // Extend existing snapshots without changing the protocol number or legacy fields.
+  const dz2OldLobbyPacket=lobbyPacket;
+  lobbyPacket=function(type,peerId){
+    const packet=dz2OldLobbyPacket(type,peerId);
+    packet.dz2PendingZoneWarning=dz2ZoneWarningPayload();
+    packet.dz2Bounty=dz2Bounty?Object.assign({},dz2Bounty):null;
+    return packet;
+  };
+  const dz2OldApplyFullSnapshot=applyFullSnapshot;
+  applyFullSnapshot=function(data){
+    dz2OldApplyFullSnapshot(data);
+    if(data&&data.dz2PendingZoneWarning)dz2ReceiveZoneWarning(data.dz2PendingZoneWarning,false);else if(!data?.dz2PendingZoneWarning){dz2PendingZoneWarning=null;dz2WarningEl.style.display='none';}
+    if(data&&Object.prototype.hasOwnProperty.call(data,'dz2Bounty'))dz2ApplyBounty(data.dz2Bounty);
+    dz2UpdateSpecialHud();
+  };
+
+  // Protocol-2 messages. Host ignores client attempts to author shared effects.
+  const dz2OldHandleNetMessage=handleNetMessage;
+  handleNetMessage=function(data,fromPeerId=null){
+    if(!data||typeof data!=='object'||typeof data.type!=='string')return;
+    if(state.isHost&&fromPeerId&&data.type.startsWith('dz2'))return;
+    if(!state.isHost&&dz2ValidHostPacket(data)){
+      if(data.type==='dz2ZoneWarning'){dz2ReceiveZoneWarning(data.warning,true);return;}
+      if(data.type==='dz2Killfeed'){
+        if(dz2RememberEvent(data.eventId)){
+          const text=`${String(data.killer||'ZONE').slice(0,18)} [${String(data.weapon||'ZONE').slice(0,22)}${data.head?' • HS':''}] ${String(data.target||'PLAYER').slice(0,18)}`;
+          dz2OldAddKillfeed(text,false,!!data.head);
+        }
+        return;
+      }
+      if(data.type==='dz2Bounty'){dz2ApplyBounty(data.bounty);return;}
+      if(data.type==='specialUse'){
+        dz2SpawnRocketTrail(data.from,[finite(data.x),finite(data.z)],data.eventId);
+        dz2AddCrater(data.x,data.z,1.25);
+        if(Array.isArray(data.from))dz2SpatialCueAt('bazooka',finite(data.from[0]),finite(data.from[2]));
+        // Let the legacy handler play the explosion and keep old clients compatible.
+        return dz2OldHandleNetMessage(data,fromPeerId);
+      }
+      if(data.type==='airdropPicked'){
+        if(dz2AirdropLastPos)dz2SpatialCueAt('supply',dz2AirdropLastPos.x,dz2AirdropLastPos.z);
+      }
+      if(data.type==='zoneStart'&&data.zone&&dz2PendingZoneWarning&&String(data.zone.id)===dz2PendingZoneWarning.id){dz2PendingZoneWarning=null;dz2WarningEl.style.display='none';}
+    }
+    return dz2OldHandleNetMessage(data,fromPeerId);
+  };
+
+  const dz2OldSpawnImpact=spawnImpact;
+  spawnImpact=function(pt,color=0xd9c2a3,count=6,spread=4.5){
+    dz2OldSpawnImpact(pt,color,count,spread);
+    if(pt){const z=dzZoneAt(pt.x,pt.z);const g=z&&dzZoneVisuals[z.id];if(g)g.userData.dz2PulseUntil=performance.now()+420;}
+  };
+  // Flash-zone suppression is bounded per zone and local-only (presentation, not HP authority).
+  const dz2OldDetonateGrenade=detonateGrenade;
+  detonateGrenade=function(g){
+    dz2OldDetonateGrenade(g);
+    if(g&&(['smoke','flash'].includes(g.kind))){
+      const z=dzZoneAt(g.pos.x,g.pos.z,'flash');
+      if(z){dz2FlashDampUntil[z.id]=Math.max(finite(dz2FlashDampUntil[z.id]),dz2NetNow()+(g.kind==='smoke'?3200:1700));}
+    }
+  };
+  const dz2OldUpdateZoneEffects=dzUpdateZoneEffects;
+  dzUpdateZoneEffects=function(dt){
+    const localZone=dzZoneAt(state.pos.x,state.pos.z);
+    const zoneKey=localZone?localZone.id:'';
+    if(zoneKey&&zoneKey!==dz2LastLocalZone){dz2Stats.zoneHits++;dz2RefreshStats();}
+    dz2LastLocalZone=zoneKey;
+    const now=dz2NetNow();
+    for(const id of Object.keys(dz2FlashDampUntil))if(dz2FlashDampUntil[id]<=now)delete dz2FlashDampUntil[id];
+    const fz=dzZoneAt(state.pos.x,state.pos.z,'flash');
+    if(fz&&smokeClouds.some(sc=>sc.life>0&&Math.hypot(sc.center.x-fz.x,sc.center.z-fz.z)<fz.radius+sc.radius*.45))dz2FlashDampUntil[fz.id]=Math.max(finite(dz2FlashDampUntil[fz.id]),now+600);
+    dz2OldUpdateZoneEffects(dt);
+    for(const z of dzZones){const g=dzZoneVisuals[z.id];if(g){const pulsing=finite(g.userData.dz2PulseUntil)>performance.now();g.children[1].material.opacity=pulsing?.98:.92;g.children[2].material.opacity=pulsing?.8:.42;}}
+    if(fz&&finite(dz2FlashDampUntil[fz.id])>now)state._dzInsideFlash=false;
+  };
+
+  // Radar + coarse bounty and pre-zone outline are drawn over the existing minimap canvas.
+  const dz2OldDrawMinimap=drawMinimap;
+  drawMinimap=function(){
+    dz2OldDrawMinimap();if(!state.playing||!state.roundActive)return;
+    const c=miniCtx,w=miniCanvas.width,h=miniCanvas.height,cx=w/2,cy=h/2,r=88,sc=r/(ARENA_HALF*1.08),map=(x,z)=>({x:cx+x*sc,y:cy+z*sc});
+    if(dz2PendingZoneWarning){
+      const a=map(dz2PendingZoneWarning.x,dz2PendingZoneWarning.z),color=dzZoneColor(dz2PendingZoneWarning.type),rad=dz2PendingZoneWarning.radius*sc;
+      c.save();c.setLineDash([5,4]);c.lineWidth=2.4;c.strokeStyle='#'+color.toString(16).padStart(6,'0');c.fillStyle='rgba(255,255,255,.035)';c.beginPath();c.arc(a.x,a.y,rad,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);c.fillStyle='#fff';c.font='bold 12px sans-serif';c.textAlign='center';c.fillText(dz2PendingZoneWarning.type==='slow'?'S':dz2PendingZoneWarning.type==='flash'?'F':'D',a.x,a.y+4);c.restore();
+    }
+    if(dz2Bounty&&dz2NetNow()<dz2Bounty.expiresAt){
+      const b=map(dz2Bounty.x,dz2Bounty.z);c.save();c.strokeStyle='rgba(255,194,93,.82)';c.fillStyle='rgba(255,190,70,.08)';c.lineWidth=2;c.setLineDash([3,4]);c.beginPath();c.arc(b.x,b.y,dz2Bounty.radius*sc,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);c.fillStyle='#ffd477';c.font='bold 10px sans-serif';c.textAlign='center';c.fillText('B',b.x,b.y+3);c.restore();
+    }
+  };
+
+  // Keep the last drop coordinate only for audio direction; do not expose exact bounty coordinates.
+  const dz2OldUpdateSupply=dzUpdateSupply;
+  dzUpdateSupply=function(dt){
+    const hadDrop=!!dzAirdrop;
+    const specialBefore=state.slots.map(p=>finite(p.specialAmmo,0)).join(',');
+    dz2OldUpdateSupply(dt);
+    if(specialBefore!==state.slots.map(p=>finite(p.specialAmmo,0)).join(','))dz2UpdateBounty(true);
+    if(hadDrop&&!dzAirdrop){
+      const picked=state.slots.some(p=>finite(p.specialAmmo,0)>0);
+      if(picked&&dz2AirdropLastPos)dz2SpatialCueAt('supply',dz2AirdropLastPos.x,dz2AirdropLastPos.z);
+    }
+  };
+
+  // Update-only effects: no timers, no new per-frame geometries, all pools are bounded.
+  function dz2UpdateBountyUI(){
+    if(!dz2Bounty||dz2NetNow()>=dz2Bounty.expiresAt){dz2BountyEl.style.display='none';return;}
+    const dx=dz2Bounty.x-state.pos.x,dz=dz2Bounty.z-state.pos.z,yaw=finite(state.yaw),dist=Math.hypot(dx,dz);
+    const forward=(-Math.sin(yaw)*dx-Math.cos(yaw)*dz)/Math.max(.001,dist),right=(Math.cos(yaw)*dx-Math.sin(yaw)*dz)/Math.max(.001,dist);
+    const deg=(Math.round((Math.atan2(right,forward)*180/Math.PI+360)%360)+360)%360;
+    dz2BountyEl.textContent=`BOUNTY: ${dz2Bounty.reason} · HƯỚNG ƯỚC LƯỢNG ${deg}°`;
+    dz2BountyEl.style.display=state.playing&&state.roundActive?'block':'none';
+  }
+  function dz2UpdateHUD(now){
+    dz2UpdateWarning(dz2NetNow());
+    if(dz2Bounty&&dz2NetNow()>=dz2Bounty.expiresAt)dz2Bounty=null;
+    dz2UpdateBountyUI();
+    if(now>=dz2Radar.until)dz2RadarEl.style.display='none';
+    else{dz2RadarEl.style.display='block';dz2RadarEl.style.opacity=String(.25+.65*(dz2Radar.until-now)/900);}
+    const stats=document.getElementById('dz2-stats');if(stats&&stats.style.display==='block')dz2RefreshStats();
+  }
+  const dz2OldUpdateOnlineGameplay=updateOnlineGameplay;
+  updateOnlineGameplay=function(dt,now){
+    dz2OldUpdateOnlineGameplay(dt,now);
+    const netNow=dz2NetNow();
+    if(state.roundActive){
+      dz2StartPendingZone();
+      dz2UpdateBounty(false);
+    }
+    dz2UpdateFlares(netNow);dz2UpdateCraters(dt);dz2UpdateRockets(dt);dz2UpdateHUD(now);
+  };
+
+  // Round/menu teardown resets visual pools, warning state, bounty and per-round stats.
+  const dz2OldCleanupWorld=cleanupDzWorldObjects;
+  cleanupDzWorldObjects=function(){dz2OldCleanupWorld();dz2ClearVisualPools();};
+  const dz2OldResetRound=resetRound;
+  resetRound=function(){
+    dzClearTimers();dz2ClearVisualPools();dz2ResetStats();dz2SeenEvents.clear();dz2BountySyncAt=0;dz2KillSeq=0;dz2AirdropLastPos=null;
+    for(const k of Object.keys(dz2StepAt))delete dz2StepAt[k];
+    dz2OldResetRound();
+    if(state.netMode!=='multi'||state.isHost)dz2UpdateBounty(true);
+  };
+
+  showToast(`DUEL ZONE ${DZ2_VERSION} đã nạp`,1500);
 
   // Clamp frame delta and rebase after focus changes. Rendering remains alive in menu.
   const dzAnimateSource = animate.toString();
