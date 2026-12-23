@@ -7,7 +7,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
-/* TURN: dán thông tin lấy từ dashboard.metered.ca vào 2 ô dưới đây */
+/* TURN (Metered): dán password vào TURN_PASS */
 const TURN_USER = 'ec3f6b6ef74fee5f39b6d5eb';
 const TURN_PASS = '51ey6RvYu7eoYsZ1';
 if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
@@ -16,6 +16,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   username: TURN_USER, credential: TURN_PASS
 }];
 </script>
+
 <style>
   :root {
     --bg-dark: #090d13;
@@ -670,7 +671,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   // CONFIG & WEAPONS
   // =========================================================================
   const TARGET_ROUNDS = 5;
-  const ROUND_DURATION = 105;
+  const ROUND_DURATION = 150; // 2 phút 30 giây, có thể chỉnh tại đây.
   const PLAYER_EYE_HEIGHT = 1.65;
   const CROUCH_EYE_HEIGHT = 1.05;
   const ARENA_HALF = 34;
@@ -758,7 +759,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     teamWins: [0, 0], playerWins: Array(8).fill(0),
     transitionAt: 0, transitionTimer: null,
     spectatorTarget: -1, spectatorTargets: [],
-    eventTimer: 18, eventCycle: 0, dynamicEvent: null,
+    eventTimer: 13, eventCycle: 0, dynamicEvent: null,
     medkitCheck: 0, spatialHudAt: 0, roundEndHandled: false,
     roundCountdownTimer: null, roundResult: null, lastSyncRequestAt: 0
   };
@@ -1767,13 +1768,13 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     smokeClouds.forEach(sc => { scene.remove(sc.group); sc.group.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); }); smokeClouds.length = 0;
     explosions.forEach(ex => { scene.remove(ex.mesh); scene.remove(ex.light); }); explosions.length = 0;
 
-    const spawns = state.gameMode !== 'ffa' ? SPAWN_2V2 : SPAWN_FFA;
+    const spawns = state.gameMode !== 'ffa' ? SPAWN_2V2 : shuffledSpawnPoints(SPAWN_FFA);
     for (let i = 0; i < 8; i++) {
       const s = state.slots[i];
       const pm = playerMeshes[i];
-      const sp = spawns[i];
+      const sp = spawns[i] || (state.gameMode === 'ffa' ? SPAWN_FFA[i % SPAWN_FFA.length] : null);
       s.team = state.gameMode !== 'ffa' ? (i < 4 ? 0 : 1) : i;
-      s.hp = 100; s.ap = 50; s.alive = !!sp && s.on && inMode(i); s.crouching = false;
+      s.hp = 100; s.ap = 50; s.alive = !!sp && s.on && inMode(i) && s.connected !== false; s.crouching = false;
       s.netPosValid = false;
       if (!sp) { pm.group.visible = false; continue; }
       s.pos.set(sp.x, 0, sp.z); s.yaw = sp.yaw; s.aiTimer = 0.1; s.aiFireCd = 0.9 + Math.random() * 0.5;
@@ -1952,7 +1953,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   const teamSize = () => ({'1v1':1,'2v2':2,'4v4':4}[state.gameMode] || 4);
   const inMode = i => state.gameMode === 'ffa' ? i < 4 : i % 4 < teamSize();
   const isClient = () => state.netMode === 'multi' && !state.isHost;
-  const lineup = () => state.slots.map(s => ({ name:s.name, isBot:s.isBot, on:s.on, peerId:s.peerId }));
+  const lineup = () => state.slots.map(s => ({ name:s.name, isBot:s.isBot, on:s.on, peerId:s.peerId, connected:s.connected !== false }));
   const finite = (v, fallback = 0) => Number.isFinite(Number(v)) ? Number(v) : fallback;
   const validSlot = i => Number.isInteger(Number(i)) && Number(i) >= 0 && Number(i) < state.slots.length;
 
@@ -1976,7 +1977,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       if (!l || typeof l !== 'object') return;
       Object.assign(state.slots[i], {
         name:String(l.name || 'Player').slice(0,18),
-        isBot:!!l.isBot, on:!!l.on, peerId:l.peerId || null
+        isBot:!!l.isBot, on:!!l.on, peerId:l.peerId || null, connected:l.connected !== false
       });
     });
   }
@@ -2056,7 +2057,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         const candidates = [4,1,5,2,6,3,7,0];
         slot = candidates.find(i => inMode(i) && (!state.slots[i].on || state.slots[i].isBot)) ?? -1;
         if (slot >= 0) {
-          Object.assign(state.slots[slot], { on:true, isBot:false, name:String(data.name || 'Player').slice(0,18), peerId:fromPeerId });
+          Object.assign(state.slots[slot], { on:true, isBot:false, name:String(data.name || 'Player').slice(0,18), peerId:fromPeerId, connected:true });
         }
       }
       if (slot >= 0) {
@@ -2162,7 +2163,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     destroyPeerSession(); networkSessionActive = true;
     state.isHost = true; state.localSlot = 0; state.netMode = 'multi'; state.playing = false;
     state.slots[0].name = state.playerName;
-    Object.assign(state.slots[0], { on:true, isBot:false, peerId:'host' });
+    Object.assign(state.slots[0], { on:true, isBot:false, peerId:'host', connected:true });
     state.slots.forEach((p,i) => { if (i !== 0) asBot(i, false); });
     const code = genRoomCode(); activeRoomCode = code;
     document.getElementById('room-status').style.display = 'block';
@@ -2770,7 +2771,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     state.isHost = true; state.localSlot = 0; state.netMode = 'multi'; state.playing = false;
     state.matchId = 'lobby-' + Math.random().toString(36).slice(2,10); state.roundId = 0;
     state.slots[0].name = state.playerName;
-    Object.assign(state.slots[0], { on:true, isBot:false, peerId:'host' });
+    Object.assign(state.slots[0], { on:true, isBot:false, peerId:'host', connected:true });
     state.slots.forEach((p,i) => { if (i !== 0) asBot(i, false); });
     const code = genRoomCode(); activeRoomCode = code;
     document.getElementById('room-status').style.display = 'block';
@@ -2807,15 +2808,25 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
           clearTimeout(helloDeadline);
           if (hostConns[pid] !== c) return;
           delete hostConns[pid];
-          // Giữ slot thêm một khoảng grace để reconnect không biến người chơi thành Bot ngay.
+          // Giữ nguyên danh tính/slot trong thời gian grace. Tuyệt đối không tạo
+          // một bản Bot thay thế giữa round vì sẽ làm các client nhìn thấy hai state khác nhau.
+          const disconnectedSlot = peerSlot(pid);
+          if (disconnectedSlot >= 0) state.slots[disconnectedSlot].connected = false;
           clearTimeout(disconnectTimers[pid]);
+          const graceMatch = state.matchId, graceRound = state.roundId;
           disconnectTimers[pid] = setTimeout(() => {
             const i = peerSlot(pid);
-            if (i >= 0) {
-              asBot(i, true);
-              if (state.roundActive) { state.slots[i].alive = true; state.slots[i].hp = 100; }
-              syncLobby();
-              if (state.roundActive) checkRoundWinCondition();
+            if (i >= 0 && !hostConns[pid]) {
+              if (state.playing && state.roundActive && state.matchId === graceMatch && state.roundId === graceRound) {
+                // Hết grace trong trận: đánh dấu slot đã rời trận, không biến thành Bot.
+                state.slots[i].alive = false; state.slots[i].hp = 0; state.slots[i].connected = false; state.slots[i].on = false;
+                broadcastNet({type:'slotDisconnected', slot:i});
+                checkRoundWinCondition();
+              } else if (!state.playing) {
+                // Ở lobby chỉ giải phóng slot để người khác có thể tham gia.
+                Object.assign(state.slots[i], {on:false, isBot:false, peerId:null, connected:false});
+                syncLobby();
+              }
             }
             delete disconnectTimers[pid];
           }, NET_GRACE_MS);
@@ -2908,11 +2919,11 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         if (slot < 0 && !state.playing) {
           const candidates = [4,1,5,2,6,3,7,0];
           slot = candidates.find(i => inMode(i) && (!state.slots[i].on || state.slots[i].isBot)) ?? -1;
-          if (slot >= 0) Object.assign(state.slots[slot], { on:true, isBot:false, name:String(data.name || 'Player').slice(0,18), peerId:fromPeerId });
+          if (slot >= 0) Object.assign(state.slots[slot], { on:true, isBot:false, name:String(data.name || 'Player').slice(0,18), peerId:fromPeerId, connected:true });
         }
         if (slot >= 0) {
           clearTimeout(disconnectTimers[fromPeerId]); delete disconnectTimers[fromPeerId];
-          state.slots[slot].name = String(data.name || state.slots[slot].name || 'Player').slice(0,18);
+          state.slots[slot].name = String(data.name || state.slots[slot].name || 'Player').slice(0,18); state.slots[slot].connected = true; state.slots[slot].on = true; state.slots[slot].isBot = false;
           safePeerSend(hostConns[fromPeerId], lobbyPacket('snapshot', fromPeerId));
           if (!state.playing) syncLobby();
         } else safePeerSend(hostConns[fromPeerId], { type:'reject', reason:'Phòng đã bắt đầu hoặc đã đủ người. Hãy chờ ván mới.' });
@@ -3111,6 +3122,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       clearInterval(state.roundCountdownTimer); state.roundCountdownTimer=null;
       clearTimeout(state.t1); state.t1=null;
       resetRound();
+      if (Array.isArray(data.snapshot)) applyFullSnapshot(data);
       elOverlay.style.display='none'; elOverlay.classList.remove('match-final');
       el('btn-next-round').style.display='none'; el('btn-next-round').disabled=true;
       state.roundTime=finite(data.roundTime,ROUND_DURATION); updateHud();
@@ -3341,7 +3353,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       clearInterval(state.roundCountdownTimer); state.roundCountdownTimer=null;
       resetRound();
       if(state.netMode==='multi'&&state.isHost) {
-        broadcastNet({type:'roundStart',round:state.round,roundId:state.roundId,teamWins:state.teamWins.slice(),playerWins:state.playerWins.slice(),scoreA:state.scoreA,scoreB:state.scoreB,roundTime:ROUND_DURATION});
+        broadcastNet({type:'roundStart',round:state.round,roundId:state.roundId,teamWins:state.teamWins.slice(),playerWins:state.playerWins.slice(),scoreA:state.scoreA,scoreB:state.scoreB,roundTime:ROUND_DURATION,snapshot:packSlotSnapshot()});
         // Snapshot bù cho client vừa reconnect đúng lúc chuyển round.
         setTimeout(()=>{ if(state.isHost&&state.roundActive)sendEach('snapshot'); },260);
       }
@@ -3521,10 +3533,10 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
           beginRedzone(c,9,strikeAt,eventId,true);
           if(state.netMode==='multi')broadcastNet({type:'redzoneStart',center:c,radius:9,strikeAt,eventId});
         }else{
-          const endsAt=netNow+14500;beginTacticalFog(endsAt,true);
+          const endsAt=netNow+11500;beginTacticalFog(endsAt,true);
           if(state.netMode==='multi')broadcastNet({type:'fogStart',endsAt});
         }
-        state.eventTimer=27;
+        state.eventTimer=18;
       }
     }
     if(state.dynamicEvent&&state.dynamicEvent.type==='redzone'){
@@ -3684,7 +3696,8 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         if (state.keys.KeyA || state.keys.ArrowLeft) r -= 1;
         f -= state.touchMove.y; r += state.touchMove.x;
 
-        const moveSpeed = state.crouching ? 3.2 : state.walking ? 3.6 : (state.ads ? 4.2 : 6.5);
+        const baseMoveSpeed = state.crouching ? 3.2 : state.walking ? 3.6 : (state.ads ? 4.2 : 6.5);
+        const moveSpeed = baseMoveSpeed * getZoneSpeedMultiplier(state.pos.x, state.pos.z);
         const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
         const wx = -sin * f + cos * r, wz = -cos * f - sin * r;
         const wl = Math.hypot(wx, wz);
@@ -3861,6 +3874,422 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
 
     draw(dt);
   }
+
+  // =======================================================================
+  // DUEL ZONE PATCH PACK — INPUT SAFETY, MATCH SYNC, ZONES, SUPPLY, CLEANUP
+  // Giữ protocol PeerJS hiện tại (protocol 2); message mới chỉ là trường bổ sung.
+  // =======================================================================
+  const DZ_PATCH_VERSION = '2026.12.23-r1';
+  const DZ_ZONE_DURATION_MS = 12000;
+  const DZ_ZONE_RADIUS = 7.2;
+  const DZ_ZONE_TYPES = ['slow', 'flash', 'decay'];
+  const dzZones = [];
+  const dzLoot = [];
+  let dzAirdrop = null;
+  let dzZoneSpawnTimer = 10;
+  let dzZoneCycle = 0;
+  let dzAirdropSpawned = false;
+  let dzVitalsSyncAt = 0;
+  let dzFlashCooldownUntil = 0;
+  const dzDecayTrack = Object.create(null);
+  const dzZoneVisuals = Object.create(null);
+  const dzLootVisuals = Object.create(null);
+  const dzUiTimers = new Set();
+
+  function shuffledSpawnPoints(src) {
+    const list = (Array.isArray(src) ? src : []).slice();
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  }
+
+  function dzSchedule(fn, ms) {
+    const id = setTimeout(() => { dzUiTimers.delete(id); try { fn(); } catch (e) { console.warn('[DUEL ZONE] timer', e); } }, ms);
+    dzUiTimers.add(id); return id;
+  }
+  function dzClearTimers() {
+    for (const id of dzUiTimers) clearTimeout(id);
+    dzUiTimers.clear();
+    clearTimeout(showEventBanner._t);
+  }
+
+  // Keyboard: suppress browser scrolling/search/tab-focus shortcuts only while playing.
+  // Browser/OS-reserved shortcuts (especially Alt+Tab/Ctrl+W) cannot be guaranteed suppressible.
+  function clearGameplayInput(reason) {
+    state.keys = Object.create(null);
+    state.mouseDown = false;
+    state.ads = false;
+    state.touchMove.x = 0; state.touchMove.y = 0;
+    state.walking = false; state.crouching = false;
+    state.vel.x = 0; state.vel.z = 0;
+    elScope.style.display = 'none';
+    const knob = document.getElementById('touch-knob');
+    if (knob) knob.style.transform = 'translate(-50%,-50%)';
+    if (reason === 'hidden' || reason === 'blur') {
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      state.pointerLocked = false;
+    }
+  }
+  document.addEventListener('keydown', (e) => {
+    if (!state.playing || !state.roundActive) return;
+    const code = e.code || '';
+    const ctrlCombo = (e.ctrlKey || e.metaKey) && ['KeyW','KeyF','KeyR','KeyL','KeyT','KeyN','KeyP'].includes(code);
+    const tabOrScroll = ['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End'].includes(code);
+    const altCombo = e.altKey;
+    const browserFunction = ['F1','F2','F3','F4','F5','F6','F10'].includes(code);
+    if (ctrlCombo || tabOrScroll || altCombo || browserFunction) e.preventDefault();
+  }, {capture:true});
+  window.addEventListener('keyup', (e) => {
+    if (e && e.code) state.keys[e.code] = false;
+    if (e.code === 'Tab') el('tab-board').style.display = 'none';
+  }, {capture:true});
+  window.addEventListener('blur', () => clearGameplayInput('blur'));
+  document.addEventListener('visibilitychange', () => {
+    clearGameplayInput(document.hidden ? 'hidden' : 'visible');
+    lastFrame = performance.now(); // Không dùng deltaTime tích lũy sau khi tab được mở lại.
+    if (!document.hidden && audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  });
+  window.addEventListener('pagehide', () => clearGameplayInput('hidden'));
+
+  // Confirmation modal for every in-game Menu action.
+  const dzMenuModal = document.createElement('div');
+  dzMenuModal.id = 'dz-menu-confirm';
+  dzMenuModal.innerHTML = '<div class="dz-modal-card" role="dialog" aria-modal="true" aria-labelledby="dz-modal-title"><div class="dz-modal-kicker">DUEL ZONE</div><h2 id="dz-modal-title">VỀ MENU?</h2><p>Bạn sẽ rời trận hiện tại. Kết nối phòng online chỉ được đóng khi bạn xác nhận.</p><div class="dz-modal-actions"><button type="button" id="dz-menu-no">KHÔNG, Ở LẠI</button><button type="button" id="dz-menu-yes">CÓ, VỀ MENU</button></div></div>';
+  const dzModalStyle = document.createElement('style');
+  dzModalStyle.textContent = '#dz-menu-confirm{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(1,5,10,.78);backdrop-filter:blur(10px);padding:18px}#dz-menu-confirm .dz-modal-card{width:min(420px,100%);padding:26px;border:1px solid rgba(255,255,255,.18);border-radius:14px;background:linear-gradient(145deg,#111c29,#080d14);box-shadow:0 24px 80px rgba(0,0,0,.65);text-align:center}#dz-menu-confirm .dz-modal-kicker{color:#18e0b7;font-size:11px;font-weight:900;letter-spacing:3px}#dz-menu-confirm h2{margin:10px 0;font-size:28px;font-weight:900}#dz-menu-confirm p{color:#aab7c7;font-size:13px;line-height:1.6}#dz-menu-confirm .dz-modal-actions{display:flex;gap:10px;justify-content:center;margin-top:22px}#dz-menu-confirm button{border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:10px 18px;font-weight:900;color:#fff;background:#263343;cursor:pointer}#dz-menu-confirm #dz-menu-yes{background:#ff4655;border-color:#ff4655}#dz-menu-confirm button:focus-visible{outline:2px solid #18e0b7;outline-offset:3px}#dz-special-hud{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:27;display:none;padding:6px 12px;border:1px solid rgba(245,197,66,.55);border-radius:7px;background:rgba(12,18,27,.86);color:#ffe27a;font-size:11px;font-weight:900;letter-spacing:.7px;pointer-events:none}';
+  document.head.appendChild(dzModalStyle); document.body.appendChild(dzMenuModal);
+  document.body.insertAdjacentHTML('beforeend', '<div id="dz-special-hud">SUPPLY CHARGE × 0 · X</div>');
+  const dzOriginalReturnToMenu = returnToMenu;
+  let dzMenuConfirmOpen = false;
+  function closeDzMenuModal(){dzMenuModal.style.display='none';dzMenuConfirmOpen=false;}
+  function askReturnToMenu(){
+    if (dzMenuConfirmOpen) return;
+    dzMenuConfirmOpen=true; dzMenuModal.style.display='flex';
+    document.getElementById('dz-menu-no').focus();
+  }
+  document.getElementById('dz-menu-no').addEventListener('click', closeDzMenuModal);
+  ['btn-ov-menu','btn-exit-match'].forEach(id=>{const b=document.getElementById(id);if(b)b.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();askReturnToMenu();},true);});
+  document.getElementById('dz-menu-yes').addEventListener('click', () => {
+    closeDzMenuModal(); dzClearTimers(); cleanupDzWorldObjects(); clearGameplayInput('menu');
+    dzOriginalReturnToMenu();
+    document.getElementById('dz-special-hud').style.display='none';
+  });
+  dzMenuModal.addEventListener('click', e => { if (e.target === dzMenuModal) closeDzMenuModal(); });
+  returnToMenu = askReturnToMenu;
+
+  function dzZoneColor(type){return type==='slow'?0x36a8ff:type==='flash'?0xffe36e:0xb46bff;}
+  function dzZoneLabel(type){return type==='slow'?'SLOW ZONE':type==='flash'?'FLASH ZONE':'DECAY ZONE';}
+  function removeDzZone(id){
+    const idx=dzZones.findIndex(z=>z.id===id); if(idx>=0)dzZones.splice(idx,1);
+    const g=dzZoneVisuals[id]; if(g){scene.remove(g);g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});delete dzZoneVisuals[id];}
+    for(const k of Object.keys(dzDecayTrack)) if(dzDecayTrack[k]&&dzDecayTrack[k].zoneId===id) delete dzDecayTrack[k];
+  }
+  function createDzZone(zone, announce=false){
+    if(!zone||!zone.id||!DZ_ZONE_TYPES.includes(zone.type))return;
+    removeDzZone(zone.id);
+    const z={id:String(zone.id),type:zone.type,x:finite(zone.x),z:finite(zone.z),radius:Math.max(3,Math.min(15,finite(zone.radius,DZ_ZONE_RADIUS))),endsAt:finite(zone.endsAt,Date.now()+DZ_ZONE_DURATION_MS)};
+    dzZones.push(z);
+    const color=dzZoneColor(z.type),g=new THREE.Group();
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(z.radius,40),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.12,side:THREE.DoubleSide,depthWrite:false}));disc.rotation.x=-Math.PI/2;disc.position.y=.055;g.add(disc);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(z.radius-.22,z.radius,40),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.92,side:THREE.DoubleSide,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.09;g.add(ring);
+    const inner=new THREE.Mesh(new THREE.RingGeometry(z.radius*.62,z.radius*.65,36),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.42,side:THREE.DoubleSide,depthWrite:false}));inner.rotation.x=-Math.PI/2;inner.position.y=.095;g.add(inner);
+    g.position.set(z.x,0,z.z);scene.add(g);dzZoneVisuals[z.id]=g;
+    if(announce){showEventBanner(`${dzZoneLabel(z.type)} — VÙNG ĐANG HOẠT ĐỘNG`,2200);playTone(z.type==='flash'?920: z.type==='slow'?430:260,z.type==='flash'?1280:180,.25,'triangle',.12);}
+  }
+  function dzZonesSnapshot(){return dzZones.map(z=>({id:z.id,type:z.type,x:z.x,z:z.z,radius:z.radius,endsAt:z.endsAt}));}
+  function dzZoneAt(x,z,type){return dzZones.find(q=>(!type||q.type===type)&&Math.hypot(x-q.x,z-q.z)<=q.radius);}
+  function getZoneSpeedMultiplier(x,z){return dzZoneAt(x,z,'slow') ? .56 : 1;}
+  function syncDzZones(list){
+    if(!Array.isArray(list))return;
+    const keep=new Set(list.map(z=>String(z.id)));
+    [...dzZones].forEach(z=>{if(!keep.has(z.id))removeDzZone(z.id);});
+    list.forEach(z=>{if(!dzZones.some(q=>q.id===String(z.id)))createDzZone(z,false);});
+  }
+
+  function dzRemoveLoot(id){
+    const idx=dzLoot.findIndex(d=>d.id===id); if(idx>=0)dzLoot.splice(idx,1);
+    const g=dzLootVisuals[id]; if(g){scene.remove(g);g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});delete dzLootVisuals[id];}
+  }
+  function dzCreateLoot(data){
+    if(!data||!data.id||dzLoot.some(d=>d.id===data.id))return;
+    const d={id:String(data.id),x:finite(data.x),z:finite(data.z),expiresAt:finite(data.expiresAt,Date.now()+26000)};
+    if(dzLoot.length>=10)dzRemoveLoot(dzLoot[0].id);
+    dzLoot.push(d);
+    const g=new THREE.Group();
+    const box=new THREE.Mesh(new THREE.BoxGeometry(.6,.42,.5),new THREE.MeshStandardMaterial({color:0x356b63,roughness:.55,metalness:.35,emissive:0x0d2723,emissiveIntensity:.35}));box.position.y=.38;box.castShadow=true;g.add(box);
+    const lid=new THREE.Mesh(new THREE.BoxGeometry(.66,.08,.56),new THREE.MeshStandardMaterial({color:0x8ae6c8,metalness:.3,roughness:.4}));lid.position.y=.63;g.add(lid);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(.52,.025,6,20),new THREE.MeshBasicMaterial({color:0x18e0b7,transparent:true,opacity:.75}));ring.rotation.x=Math.PI/2;ring.position.y=.06;g.add(ring);
+    g.position.set(d.x,0,d.z);scene.add(g);dzLootVisuals[d.id]=g;
+  }
+  function dzSerializeLoot(){return dzLoot.map(d=>({id:d.id,x:d.x,z:d.z,expiresAt:d.expiresAt}));}
+
+  function dzRemoveAirdrop(){
+    if(!dzAirdrop)return;
+    if(dzAirdrop.group){scene.remove(dzAirdrop.group);dzAirdrop.group.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});}
+    dzAirdrop=null;
+  }
+  function dzCreateAirdrop(data, announce=false){
+    if(!data||!data.id)return;
+    if(dzAirdrop&&dzAirdrop.id===String(data.id))return;
+    dzRemoveAirdrop();
+    const g=new THREE.Group();
+    const crate=new THREE.Mesh(new THREE.BoxGeometry(.92,.7,.82),new THREE.MeshStandardMaterial({color:0x8c6a34,roughness:.7,metalness:.2,emissive:0x3a2107,emissiveIntensity:.35}));crate.position.y=.48;crate.castShadow=true;g.add(crate);
+    const stripe=new THREE.Mesh(new THREE.BoxGeometry(.96,.1,.86),new THREE.MeshBasicMaterial({color:0xffdf78}));stripe.position.y=.65;g.add(stripe);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(1.05,.045,8,36),new THREE.MeshBasicMaterial({color:0xffd66b,transparent:true,opacity:.9}));ring.rotation.x=Math.PI/2;ring.position.y=.08;g.add(ring);
+    const beam=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,8,8),new THREE.MeshBasicMaterial({color:0xffd66b,transparent:true,opacity:.12,depthWrite:false}));beam.position.y=4.1;g.add(beam);
+    g.position.set(finite(data.x),0,finite(data.z));scene.add(g);
+    dzAirdrop={id:String(data.id),x:finite(data.x),z:finite(data.z),expiresAt:finite(data.expiresAt,Date.now()+35000),group:g};
+    if(announce){showEventBanner('AIR SUPPLY ĐÃ HẠ CÁNH — TIẾP CẬN ĐỂ NHẶT',2600);playTone(520,980,.28,'triangle',.16);}
+  }
+  function dzUpdateSpecialHud(){
+    const box=document.getElementById('dz-special-hud'); if(!box)return;
+    const count=finite(state.slots[state.localSlot]?.specialAmmo,0);
+    box.textContent=`BAZOOKA × ${count} · X`;
+    box.style.display=state.playing&&state.roundActive&&count>0?'block':'none';
+  }
+
+  // Host/offline owns supply/zone state. Clients only render the messages received from host.
+  function dzSpawnRandomZone(){
+    const centers=[[-15,-7],[15,7],[-15,8],[15,-8],[0,0],[-4,20],[4,-20]];
+    const c=centers[Math.floor(Math.random()*centers.length)];
+    const type=DZ_ZONE_TYPES[dzZoneCycle++%DZ_ZONE_TYPES.length];
+    const z={id:`zone-${state.matchId}-${state.roundId}-${dzZoneCycle}`,type,x:c[0],z:c[1],radius:DZ_ZONE_RADIUS,endsAt:Date.now()+(state.netMode==='multi'?state.hostTimeOffset:0)+DZ_ZONE_DURATION_MS};
+    if(dzZones.length>=2)removeDzZone(dzZones[0].id);
+    createDzZone(z,true);
+    if(state.netMode==='multi')broadcastNet({type:'zoneStart',zone:z});
+  }
+  function dzSpawnAirdrop(){
+    if(dzAirdropSpawned)return;
+    dzAirdropSpawned=true;
+    const a={id:`air-${state.matchId}-${state.roundId}`,x:(Math.random()-.5)*8,z:(Math.random()-.5)*8,expiresAt:Date.now()+(state.netMode==='multi'?state.hostTimeOffset:0)+35000};
+    dzCreateAirdrop(a,true);
+    if(state.netMode==='multi')broadcastNet({type:'airdropSpawn',airdrop:{id:a.id,x:a.x,z:a.z,expiresAt:a.expiresAt}});
+  }
+  function dzSpawnLootAt(slot){
+    const p=state.slots[slot]; if(!p)return;
+    const id=`loot-${state.matchId}-${state.roundId}-${slot}-${Date.now().toString(36)}`;
+    const d={id,x:p.pos.x,z:p.pos.z,expiresAt:Date.now()+(state.netMode==='multi'?state.hostTimeOffset:0)+26000};
+    dzCreateLoot(d);
+    if(state.netMode==='multi')broadcastNet({type:'lootSpawn',drop:d});
+  }
+  function dzApplyLootToSlot(slot){
+    const p=state.slots[slot]; if(!p||!p.alive)return;
+    p.reserve=Array.isArray(p.reserve)?p.reserve.slice(0,3):WEAPONS.map(w=>w.reserve);
+    while(p.reserve.length<3)p.reserve.push(0);
+    p.reserve[0]=Math.min(240,finite(p.reserve[0])+24);
+    p.reserve[1]=Math.min(60,finite(p.reserve[1])+4);
+    p.utils=Object.assign({he:0,flash:0,smoke:0},p.utils||{});
+    p.utils.he=Math.min(4,finite(p.utils.he)+1);
+    p.utils.flash=Math.min(4,finite(p.utils.flash)+1);
+    if(slot===state.localSlot){state.reserve=p.reserve.slice();state.utils=Object.assign({},p.utils);updateHud();}
+  }
+  function dzHostResolveSpecial(slot){
+    const p=state.slots[slot]; if(!p||!p.alive||finite(p.specialAmmo,0)<=0||!state.roundActive)return false;
+    p.specialAmmo=0;
+    const yaw=finite(p.yaw)-Math.PI;
+    const x=Math.max(-ARENA_HALF+2,Math.min(ARENA_HALF-2,p.pos.x-Math.sin(yaw)*19));
+    const z=Math.max(-ARENA_HALF+2,Math.min(ARENA_HALF-2,p.pos.z-Math.cos(yaw)*19));
+    const eventId=`supply-${state.matchId}-${state.roundId}-${slot}-${Date.now()}`;
+    boom(new THREE.Vector3(x,.7,z)); sfxExplosion();
+    for(let i=0;i<8;i++){
+      const t=state.slots[i]; if(!t.on||!inMode(i)||!t.alive||isAlly(slot,i))continue;
+      const dist=Math.hypot(t.pos.x-x,t.pos.z-z);
+      if(dist<6.5){const dmg=Math.max(0,Math.round(130*(1-dist/6.5)));if(dmg>0){applyDamageToSlot(i,dmg,false,'SUPPLY',slot);if(state.netMode==='multi')broadcastNet({type:'hit',targetSlot:i,dmg,isHead:false,wep:'SUPPLY',attackerSlot:slot,eventId:`${eventId}-${i}`});}}
+    }
+    if(state.netMode==='multi')broadcastNet({type:'specialUse',x,z,eventId,ownerSlot:slot});
+    if(state.netMode==='multi')broadcastNet({type:'specialAmmo',slot,amount:0});
+    dzUpdateSpecialHud();
+    return true;
+  }
+
+  function dzApplyZoneVitals(slot,hp,ap,alive){
+    const p=state.slots[slot]; if(!p)return;
+    p.hp=Math.max(0,Math.min(100,finite(hp,p.hp))); p.ap=Math.max(0,Math.min(100,finite(ap,p.ap))); p.alive=!!alive;
+    if(slot===state.localSlot){state.hp=p.hp;state.ap=p.ap;state.alive=p.alive;updateHud();if(!state.alive)activateSpectatorMode();}
+  }
+  function dzUpdateZoneEffects(dt){
+    const netNow=Date.now()+(state.netMode==='multi'?finite(state.hostTimeOffset,0):0);
+    // Local visual flash and slow movement are evaluated on every client.
+    const localFlash=dzZoneAt(state.pos.x,state.pos.z,'flash');
+    if(localFlash&&!state._dzInsideFlash&&netNow>=dzFlashCooldownUntil){
+      state.blindLevel=Math.max(state.blindLevel,.82);dzFlashCooldownUntil=netNow+6500;
+      playNoiseBurst(.28,1200,.1,'lowpass');playTone(1200,440,.18,'sine',.08);
+    }
+    state._dzInsideFlash=!!localFlash;
+    for(const z of dzZones){
+      const g=dzZoneVisuals[z.id]; if(g){const pulse=.82+.18*Math.sin(performance.now()*.004);g.children[0].material.opacity=.09*pulse;g.children[1].rotation.z+=dt*.18;}
+    }
+    if(!state.isHost&&state.netMode==='multi')return;
+    if(!state.roundActive)return;
+    for(let i=0;i<8;i++){
+      const p=state.slots[i];if(!p.on||!inMode(i)||!p.alive)continue;
+      const inside=dzZoneAt(p.pos.x,p.pos.z,'decay');
+      let track=dzDecayTrack[i];
+      if(inside){
+        if(!track||track.zoneId!==inside.id)track=dzDecayTrack[i]={zoneId:inside.id,startHp:Math.max(1,p.hp),elapsed:0,leftAt:0,lastHitAt:0};
+        if(p.hitFlash>0)track.lastHitAt=netNow;
+        track.startHp=Math.min(track.startHp,Math.max(1,p.hp));
+        track.elapsed+=dt;
+        const ratio=Math.min(1,track.elapsed/5);
+        const target=Math.max(1,track.startHp-(track.startHp-1)*ratio);
+        if(p.hp>target)p.hp=Math.max(1,target);
+      }else if(track){
+        if(!track.leftAt)track.leftAt=netNow;
+        if(p.hitFlash>0)track.lastHitAt=netNow;
+        if(netNow-track.leftAt>=1800&&netNow-track.lastHitAt>=2600)p.hp=Math.min(100,p.hp+7*dt);
+        if(p.hp>=99.9)delete dzDecayTrack[i];
+      }
+      if(i===state.localSlot){state.hp=p.hp;state.ap=p.ap;}
+    }
+    if(netNow-dzVitalsSyncAt>220){
+      dzVitalsSyncAt=netNow;
+      if(state.netMode==='multi')for(let i=0;i<8;i++){const p=state.slots[i];if(p.on)broadcastNet({type:'zoneVitals',slot:i,hp:p.hp,ap:p.ap,alive:p.alive});}
+      updateHud();
+    }
+  }
+
+  function dzUpdateSupply(dt){
+    if(!state.roundActive)return;
+    const hostAuth=state.netMode!=='multi'||state.isHost;
+    const netNow=Date.now()+(state.netMode==='multi'?finite(state.hostTimeOffset,0):0);
+    if(hostAuth){
+      const elapsed=ROUND_DURATION-state.roundTime;
+      if(!dzAirdropSpawned&&elapsed>=45)dzSpawnAirdrop();
+      if(dzAirdrop&&netNow>=dzAirdrop.expiresAt){const expiredId=dzAirdrop.id;dzRemoveAirdrop();if(state.netMode==='multi')broadcastNet({type:'airdropExpired',id:expiredId});}
+      if(dzAirdrop){
+        dzAirdrop.group.rotation.y+=dt*.55;
+        for(let i=0;i<8;i++){
+          const p=state.slots[i];if(!p.on||p.isBot||!inMode(i)||!p.alive||finite(p.specialAmmo,0)>0)continue;
+          if(Math.hypot(p.pos.x-dzAirdrop.x,p.pos.z-dzAirdrop.z)<2.15){
+            p.specialAmmo=1;const pickedId=dzAirdrop.id;dzRemoveAirdrop();
+            if(state.netMode==='multi')broadcastNet({type:'airdropPicked',slot:i,amount:1,id:pickedId});
+            if(i===state.localSlot){showEventBanner('ĐÃ NHẶT BAZOOKA — NHẤN X ĐỂ SỬ DỤNG',2600);dzUpdateSpecialHud();}
+            break;
+          }
+        }
+      }
+      for(const d of dzLoot.slice()){
+        const g=dzLootVisuals[d.id];if(g){g.rotation.y+=dt*.7;g.position.y=.06+Math.sin(performance.now()*.003+d.x)*.05;}
+        if(netNow>=d.expiresAt){dzRemoveLoot(d.id);if(state.netMode==='multi')broadcastNet({type:'lootRemoved',id:d.id});continue;}
+        for(let i=0;i<8;i++){
+          const p=state.slots[i];if(!p.on||p.isBot||!inMode(i)||!p.alive)continue;
+          if(Math.hypot(p.pos.x-d.x,p.pos.z-d.z)<1.55){dzApplyLootToSlot(i);dzRemoveLoot(d.id);if(state.netMode==='multi')broadcastNet({type:'lootTaken',id:d.id,slot:i,reserve:p.reserve,utils:p.utils});if(i===state.localSlot)showToast('Đã nhặt thêm tiếp tế.');break;}
+        }
+      }
+    }else{
+      if(dzAirdrop&&dzAirdrop.group)dzAirdrop.group.rotation.y+=dt*.55;
+      dzLoot.forEach(d=>{const g=dzLootVisuals[d.id];if(g){g.rotation.y+=dt*.7;g.position.y=.06+Math.sin(performance.now()*.003+d.x)*.05;}});
+    }
+  }
+
+  function cleanupDzWorldObjects(){
+    [...dzZones].forEach(z=>removeDzZone(z.id));
+    [...dzLoot].forEach(d=>dzRemoveLoot(d.id));
+    dzRemoveAirdrop();
+    Object.keys(dzDecayTrack).forEach(k=>delete dzDecayTrack[k]);
+    dzZoneSpawnTimer=10;dzZoneCycle=0;dzAirdropSpawned=false;dzVitalsSyncAt=0;
+  }
+
+  // Extend existing protocol-2 snapshots rather than replacing or version-breaking them.
+  const dzOldPackSlotSnapshot=packSlotSnapshot;
+  packSlotSnapshot=function(){return dzOldPackSlotSnapshot().map((p,i)=>Object.assign({},p,{specialAmmo:finite(state.slots[i].specialAmmo,0),connected:state.slots[i].connected!==false}));};
+  const dzOldLobbyPacket=lobbyPacket;
+  lobbyPacket=function(type,peerId){
+    const packet=dzOldLobbyPacket(type,peerId);
+    packet.zones=dzZonesSnapshot(); packet.lootDrops=dzSerializeLoot();
+    packet.airdrop=dzAirdrop?{id:dzAirdrop.id,x:dzAirdrop.x,z:dzAirdrop.z,expiresAt:dzAirdrop.expiresAt}:null;
+    return packet;
+  };
+  const dzOldApplyFullSnapshot=applyFullSnapshot;
+  applyFullSnapshot=function(data){
+    dzOldApplyFullSnapshot(data);
+    if(Array.isArray(data.snapshot))data.snapshot.forEach((p,i)=>{if(state.slots[i]&&p){state.slots[i].specialAmmo=finite(p.specialAmmo,0);state.slots[i].connected=p.connected!==false;}});
+    syncDzZones(data.zones||[]);
+    if(Array.isArray(data.lootDrops)){const keep=new Set(data.lootDrops.map(d=>String(d.id)));dzLoot.slice().forEach(d=>{if(!keep.has(d.id))dzRemoveLoot(d.id);});data.lootDrops.forEach(d=>dzCreateLoot(d));}
+    if(data.airdrop)dzCreateAirdrop(data.airdrop,false);else dzRemoveAirdrop();
+    const own=state.slots[state.localSlot];
+    if(own&&state.playing){state.pos.set(own.pos.x, state.crouching?CROUCH_EYE_HEIGHT:PLAYER_EYE_HEIGHT, own.pos.z);state.hp=own.hp;state.ap=own.ap;state.alive=own.alive;}
+    dzUpdateSpecialHud();
+  };
+
+  // Host receives a one-shot supply request; clients receive only host-authored results.
+  const dzOldHandleNetMessage=handleNetMessage;
+  handleNetMessage=function(data,fromPeerId=null){
+    if(!data||typeof data!=='object'||typeof data.type!=='string')return;
+    if(data.protocol&&data.protocol!==2)return;
+    if(activeRoomCode&&data.roomCode&&data.roomCode!==activeRoomCode)return;
+    if(state.isHost&&fromPeerId&&data.matchId&&data.matchId!==state.matchId&&!['hello','ping','move','syncRequest','specialRequest'].includes(data.type))return;
+    if(!state.isHost&&data.matchId&&state.matchId&&data.matchId!==state.matchId&&!['snapshot','start','lobby','matchStart','roundStart'].includes(data.type))return;
+    if(Number.isFinite(Number(data.roundId))&&Number(data.roundId)!==state.roundId&&!['snapshot','start','lobby','pong','matchStart','roundStart','hello','ping','syncRequest'].includes(data.type))return;
+    if(state.isHost&&fromPeerId&&data.type==='specialRequest'){
+      const slot=peerSlot(fromPeerId);if(slot>=0)dzHostResolveSpecial(slot);return;
+    }
+    if(!state.isHost){
+      if(data.type==='zoneStart'){createDzZone(data.zone,true);return;}
+      if(data.type==='zoneEnd'){removeDzZone(String(data.id));return;}
+      if(data.type==='zoneVitals'){if(validSlot(data.slot))dzApplyZoneVitals(Number(data.slot),data.hp,data.ap,data.alive);return;}
+      if(data.type==='lootSpawn'){dzCreateLoot(data.drop);return;}
+      if(data.type==='lootRemoved'||data.type==='lootTaken'){dzRemoveLoot(String(data.id));if(data.type==='lootTaken'&&validSlot(data.slot)){const p=state.slots[Number(data.slot)];p.reserve=Array.isArray(data.reserve)?data.reserve.slice(0,3):p.reserve;p.utils=data.utils?Object.assign({},data.utils):p.utils;if(Number(data.slot)===state.localSlot){state.reserve=(p.reserve||state.reserve).slice();state.utils=Object.assign({},p.utils||state.utils);updateHud();}}return;}
+      if(data.type==='airdropSpawn'){dzCreateAirdrop(data.airdrop,true);return;}
+      if(data.type==='airdropExpired'){if(dzAirdrop&&dzAirdrop.id===String(data.id))dzRemoveAirdrop();return;}
+      if(data.type==='airdropPicked'){dzRemoveAirdrop();if(validSlot(data.slot)){const i=Number(data.slot);state.slots[i].specialAmmo=finite(data.amount,0);if(i===state.localSlot)dzUpdateSpecialHud();}return;}
+      if(data.type==='specialAmmo'){if(validSlot(data.slot)){const i=Number(data.slot);state.slots[i].specialAmmo=finite(data.amount,0);if(i===state.localSlot)dzUpdateSpecialHud();}return;}
+      if(data.type==='specialUse'){boom(new THREE.Vector3(finite(data.x),.7,finite(data.z)));sfxExplosion();return;}
+      if(data.type==='slotDisconnected'){if(validSlot(data.slot)){const i=Number(data.slot);state.slots[i].alive=false;state.slots[i].hp=0;if(i===state.localSlot){state.alive=false;activateSpectatorMode();}}return;}
+    }
+    dzOldHandleNetMessage(data,fromPeerId);
+  };
+
+  // Round lifecycle wrappers keep new objects/effects from leaking across rounds.
+  const dzOldResetRound=resetRound;
+  resetRound=function(){
+    cleanupDzWorldObjects();
+    dzOldResetRound();
+    state.slots.forEach(p=>{p.specialAmmo=0;});
+    dzZones.slice().forEach(z=>removeDzZone(z.id));
+    if(state.netMode!=='multi'||state.isHost){dzAirdropSpawned=false;dzZoneSpawnTimer=10+Math.random()*3;}
+    dzUpdateSpecialHud();
+  };
+  const dzOldApplyDamage=applyDamageToSlot;
+  applyDamageToSlot=function(targetSlot,dmg,isHead,wepShort,attackerSlot){
+    const wasAlive=!!(state.slots[targetSlot]&&state.slots[targetSlot].alive);
+    dzOldApplyDamage(targetSlot,dmg,isHead,wepShort,attackerSlot);
+    if(wasAlive&&state.slots[targetSlot]&&!state.slots[targetSlot].alive&&(state.netMode!=='multi'||state.isHost))dzSpawnLootAt(targetSlot);
+  };
+  const dzOldUpdateOnlineGameplay=updateOnlineGameplay;
+  updateOnlineGameplay=function(dt,now){
+    dzOldUpdateOnlineGameplay(dt,now);
+    if(state.netMode!=='multi'||state.isHost){
+      dzZoneSpawnTimer-=dt;
+      if(state.roundActive&&dzZoneSpawnTimer<=0){dzSpawnRandomZone();dzZoneSpawnTimer=18+Math.random()*5;}
+    }
+    // Clients also run local camera effects; only host mutates shared HP.
+    dzUpdateZoneEffects(dt);dzUpdateSupply(dt);
+    for(const z of dzZones.slice())if((Date.now()+(state.netMode==='multi'?finite(state.hostTimeOffset,0):0))>=z.endsAt){removeDzZone(z.id);if(state.netMode==='multi'&&state.isHost)broadcastNet({type:'zoneEnd',id:z.id});}
+    dzUpdateSpecialHud();
+  };
+
+  // Dedicated input for the one-charge airdrop reward.
+  function dzUseSpecial(){
+    if(!state.roundActive||!state.alive)return;
+    const p=state.slots[state.localSlot];if(!p||finite(p.specialAmmo,0)<=0){showToast('Chưa có Bazooka. Hãy tìm thính sau 45 giây.');return;}
+    ensureAudio();
+    if(state.netMode==='multi'&&!state.isHost)broadcastNet({type:'specialRequest'});
+    else dzHostResolveSpecial(state.localSlot);
+  }
+  window.addEventListener('keydown',e=>{if(e.code==='KeyX'&&state.playing&&state.roundActive){e.preventDefault();if(!e.repeat)dzUseSpecial();}});
+
+  // Clamp frame delta and rebase after focus changes. Rendering remains alive in menu.
+  const dzAnimateSource = animate.toString();
+  // Existing animate() already clamps dt to 50 ms; visibilitychange above resets lastFrame.
+  // Lower pixel ratio slightly on high-DPI devices to protect GPU fill-rate.
+  try { renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25)); } catch(e) {}
+  if(renderer.shadowMap){renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;}
+  try { renderer.toneMappingExposure=1.08; } catch(e) {}
+  showToast(`DUEL ZONE ${DZ_PATCH_VERSION} đã nạp`,1600);
+
   requestAnimationFrame(animate);
 })();
 </script>
