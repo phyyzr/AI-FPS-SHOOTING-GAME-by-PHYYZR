@@ -2091,6 +2091,8 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         }else{b.pos.y=nextFloor;b.aiFallTarget=null;b.aiFallVel=0;}
         return true;
       };
+      const botEyeForResolve=new THREE.Vector3(b.pos.x,Math.max(0,finite(b.pos.y,0))+1.6,b.pos.z);
+      if(dz4ResolveActorOverlap(botEyeForResolve,.48,1.6,'bot-'+i)){b.pos.x=botEyeForResolve.x;b.pos.z=botEyeForResolve.z;}
       const botZoneSpeed=speed*getZoneSpeedMultiplier(b.pos.x,b.pos.z);
       const movedX=botMoveAxis('x',moveDir.x*botZoneSpeed*dt);
       const movedZ=botMoveAxis('z',moveDir.z*botZoneSpeed*dt);
@@ -3708,11 +3710,11 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
 
   // ------------------------- DYNAMIC EVENTS ------------------------------
   let redzoneGroup=null;
-  const NORMAL_FOG_DENSITY=.032;
+  const NORMAL_FOG_DENSITY=.0245;
   const DZ3_FOG_DENSITY=.082;
-  const DZ3_FOG_DURATION_MS=12000;
-  const DZ3_BLACKOUT_DURATION_MS=12000;
-  const DZ3_EMP_DURATION_MS=9000;
+  const DZ3_FOG_DURATION_MS=18000;
+  const DZ3_BLACKOUT_DURATION_MS=15000;
+  const DZ3_EMP_DURATION_MS=10000;
   let dz3EmpEndsAt=0;
   const dz3BlackoutEl=document.createElement('div');dz3BlackoutEl.id='dz3-blackout';
   dz3BlackoutEl.style.cssText='position:fixed;inset:0;z-index:17;display:none;pointer-events:none;background:radial-gradient(circle at 9% 10%,rgba(255,213,132,.16),transparent 24%),radial-gradient(circle at 91% 10%,rgba(255,213,132,.13),transparent 22%),linear-gradient(180deg,rgba(2,5,10,.42),rgba(0,0,0,.62));';
@@ -3799,8 +3801,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
           const endsAt=netNow+DZ3_BLACKOUT_DURATION_MS;beginBlackout(endsAt,true);
           if(state.netMode==='multi')broadcastNet({type:'blackoutStart',endsAt});
         }else{
-          const endsAt=netNow+DZ3_EMP_DURATION_MS;beginEmp(endsAt,true);
-          if(state.netMode==='multi')broadcastNet({type:'empStart',endsAt});
+          dz4StartNextScheduledEvent(netNow);
         }
         state.eventTimer=18;
       }
@@ -4270,8 +4271,8 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         state.vel.x += ((wl > 0 ? wx / wl * moveSpeed : 0) - state.vel.x) * Math.min(1, dt * 14);
         state.vel.z += ((wl > 0 ? wz / wl * moveSpeed : 0) - state.vel.z) * Math.min(1, dt * 14);
 
-        if (state.keys.Space && state.onGround) { state.vel.y = 6.2; state.onGround = false; }
-        state.vel.y -= 16.5 * dt;
+        if (state.keys.Space && state.onGround) { state.vel.y = dz4IsLowG() ? DZ4_LOWG_JUMP_VELOCITY : 6.2; state.onGround = false; }
+        state.vel.y -= (dz4IsLowG() ? DZ4_LOWG_GRAVITY : 16.5) * dt;
 
         const tryMoveAxis = (axis, amount) => {
           if(Math.abs(amount)<1e-7)return true;
@@ -4291,8 +4292,10 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         };
         if(!tryMoveAxis('x',state.vel.x*dt))state.vel.x=0;
         if(!tryMoveAxis('z',state.vel.z*dt))state.vel.z=0;
+        dz4ResolveActorOverlap(state.pos,.42,targetEye,'local');
         state.pos.y += state.vel.y * dt;
         if(state.vel.y>0){const ceiling=dz3CeilingEyeLimit(state.pos.x,state.pos.z,finite(state.floorY,0),state.pos.y,.42,targetEye);if(ceiling<state.pos.y){state.pos.y=Math.max(finite(state.floorY,0)+targetEye,ceiling);state.vel.y=0;}}
+        dz4ResolveActorOverlap(state.pos,.42,targetEye,'local');
         // While airborne, query against the current feet height: this allows landing on a roof from above,
         // but prevents a player below the roof from selecting that roof as its ground.
         const feetNow=Math.max(0,state.pos.y-targetEye);
@@ -4352,9 +4355,9 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
           state.lastNetSend = now;
           const localSlotState=state.slots[state.localSlot];
           localSlotState.ammo=state.ammo.slice();localSlotState.reserve=state.reserve.slice();localSlotState.utils=Object.assign({},state.utils);localSlotState.weaponIdx=state.weaponIdx;
-          localSlotState.reloading=!!state.reloading;localSlotState.reloadTimer=Math.max(0,state.reloadTimer||0);
+          localSlotState.reloading=!!state.reloading;localSlotState.reloadTimer=Math.max(0,state.reloadTimer||0);localSlotState.pitch=state.pitch;
           localSlotState.pos.set(state.pos.x,Math.max(0,state.floorY||0),state.pos.z);
-          broadcastNet({ type:'state', slot:state.localSlot, x:state.pos.x, y:Math.max(0,state.floorY||0), z:state.pos.z, yaw:state.yaw + Math.PI, crouch:state.crouching, moving:speedNow > 0.5, alive:state.alive, hp:state.hp, ap:state.ap, ammo:state.ammo, reserve:state.reserve, utils:state.utils, weaponIdx:state.weaponIdx, reloading:!!state.reloading, reloadTimer:Math.max(0,state.reloadTimer||0) });
+          broadcastNet({ type:'state', slot:state.localSlot, x:state.pos.x, y:Math.max(0,state.floorY||0), z:state.pos.z, yaw:state.yaw + Math.PI, pitch:state.pitch, crouch:state.crouching, moving:speedNow > 0.5, alive:state.alive, hp:state.hp, ap:state.ap, ammo:state.ammo, reserve:state.reserve, utils:state.utils, weaponIdx:state.weaponIdx, reloading:!!state.reloading, reloadTimer:Math.max(0,state.reloadTimer||0) });
         }
       } else {
         // Camera bám theo người còn sống hợp lệ; không xem đối thủ ở chế độ Team.
@@ -4426,7 +4429,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         g.rotation.x = k.spin ? g.rotation.x - k.spin*dt : g.rotation.x + (-Math.PI/2 - g.rotation.x)*Math.min(1, dt*6);
         continue;
       }
-      g.visible = s.alive && i !== state.localSlot;
+      g.visible = s.alive && i !== state.localSlot && !(state.playing && !state.alive && state.roundActive && i===state.spectatorTarget);
       if (g.visible) {
         g.rotation.x = 0;
         // Nội suy vị trí remote để triệt rung do gói tin đến không đều.
@@ -5497,6 +5500,481 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   if(state.dynamicEvent&&state.dynamicEvent.type==='blackout')dz3BlackoutEl.style.display='block';
   if(state.dynamicEvent&&state.dynamicEvent.type==='emp')dz3EmpEl.style.display='block';
   showToast(`DUEL ZONE ${DZ_PATCH_VERSION} đã nạp`,1600);
+
+
+
+  // ======================================================================
+  // DUEL ZONE v6.2 — BARREL COLLISION, FPS SPECTATE, ARCADE SPECIAL & EVENTS
+  // Additive protocol-2 messages/fields only. TURN and peerOptions are untouched.
+  // ======================================================================
+  const DZ4_VERSION = '2026.12.24-r4';
+
+  // --------------------- BARREL / AABB COLLISION -------------------------
+  // Barrels are cylinders: use a round footprint instead of the old square AABB.
+  const DZ4_COLLISION_PAD = 0.035;
+  const DZ4_PUSH_MAX = 1.05;
+  const DZ4_PUSH_PASSES = 3;
+  function dz4ActorCollidesAt(pos, radius=.42, height=1.65) {
+    if(!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y) || !Number.isFinite(pos.z)) return true;
+    const bodyMinY=pos.y-height+DZ_FLOOR_EPSILON, bodyMaxY=pos.y+.06;
+    for(const c of colliders){
+      if(bodyMaxY<=c.minY+DZ_FLOOR_EPSILON || bodyMinY>=c.maxY-DZ_FLOOR_EPSILON) continue;
+      if(Number.isInteger(c.barrelId)){
+        const b=barrels[c.barrelId]; if(!b || !b.active) continue;
+        const dx=pos.x-b.x, dz=pos.z-b.z, rr=radius+.42+DZ4_COLLISION_PAD;
+        if(dx*dx+dz*dz<rr*rr) return true;
+      }else{
+        const pad=DZ_COLLISION_MARGIN;
+        if(pos.x+radius>c.minX+pad && pos.x-radius<c.maxX-pad &&
+           pos.z+radius>c.minZ+pad && pos.z-radius<c.maxZ-pad) return true;
+      }
+    }
+    return false;
+  }
+  collidesAt = dz4ActorCollidesAt;
+
+  // Resolve only an existing overlap. Normal contact still uses axis sliding, so this cannot
+  // continuously shove a correctly-positioned player away from a wall.
+  const dz4ResolveStamp = Object.create(null);
+  function dz4ResolveActorOverlap(pos, radius=.42, height=1.65, token='local'){
+    if(!pos || !collidesAt(pos,radius,height)) return false;
+    const stamp=performance.now();
+    if(stamp-finite(dz4ResolveStamp[token],-1000)<28) return false;
+    dz4ResolveStamp[token]=stamp;
+    let moved=false;
+    for(let pass=0;pass<DZ4_PUSH_PASSES && collidesAt(pos,radius,height);pass++){
+      const bodyMinY=pos.y-height+DZ_FLOOR_EPSILON, bodyMaxY=pos.y+.06;
+      const candidates=[];
+      const add=(dx,dz)=>{
+        const len=Math.hypot(dx,dz); if(!len || len>DZ4_PUSH_MAX) return;
+        candidates.push({dx,dz,len});
+      };
+      for(const c of colliders){
+        if(bodyMaxY<=c.minY+DZ_FLOOR_EPSILON || bodyMinY>=c.maxY-DZ_FLOOR_EPSILON) continue;
+        if(Number.isInteger(c.barrelId)){
+          const b=barrels[c.barrelId]; if(!b || !b.active) continue;
+          const dx=pos.x-b.x,dz=pos.z-b.z,dist=Math.hypot(dx,dz),need=radius+.42+DZ4_COLLISION_PAD-dist;
+          if(need>0){
+            const nx=dist>.001?dx/dist:1,nz=dist>.001?dz/dist:0;
+            add(nx*need,nz*need);
+            add(need,0);add(-need,0);add(0,need);add(0,-need);
+          }
+          continue;
+        }
+        const overlapX=pos.x+radius>c.minX+DZ_COLLISION_MARGIN && pos.x-radius<c.maxX-DZ_COLLISION_MARGIN;
+        const overlapZ=pos.z+radius>c.minZ+DZ_COLLISION_MARGIN && pos.z-radius<c.maxZ-DZ_COLLISION_MARGIN;
+        if(!overlapX||!overlapZ) continue;
+        add(c.minX-radius-DZ4_COLLISION_PAD-pos.x,0);
+        add(c.maxX+radius+DZ4_COLLISION_PAD-pos.x,0);
+        add(0,c.minZ-radius-DZ4_COLLISION_PAD-pos.z);
+        add(0,c.maxZ+radius+DZ4_COLLISION_PAD-pos.z);
+        const cx=(c.minX+c.maxX)*.5,cz=(c.minZ+c.maxZ)*.5;
+        const nx=pos.x-cx,nz=pos.z-cz,nl=Math.hypot(nx,nz)||1;
+        add(nx/nl*.22,nz/nl*.22);
+      }
+      candidates.sort((a,b)=>a.len-b.len);
+      let applied=false;
+      for(const q of candidates){
+        const test=pos.clone();test.x+=q.dx;test.z+=q.dz;
+        if(!collidesAt(test,radius,height)){pos.x=test.x;pos.z=test.z;moved=true;applied=true;break;}
+      }
+      // Corner fallback: a small bounded radial search only runs while genuinely embedded.
+      if(!applied){
+        for(let r=.10;r<=.70&&!applied;r+=.10){
+          for(let k=0;k<16;k++){
+            const a=k*Math.PI/8,test=pos.clone();test.x+=Math.cos(a)*r;test.z+=Math.sin(a)*r;
+            if(!collidesAt(test,radius,height)){pos.x=test.x;pos.z=test.z;moved=true;applied=true;break;}
+          }
+        }
+      }
+      if(!applied) break;
+    }
+    return moved;
+  }
+
+  // Local actor: a rare overlap after landing/snapshot recovery is depenetrated before another step.
+  // The existing per-axis movement and ceiling limiter remain in control of ordinary motion.
+  const dz4OldUpdateBots=updateBots;
+  updateBots=function(dt){
+    for(let i=0;i<state.slots.length;i++){
+      const b=state.slots[i];
+      if(!b || !b.isBot || !b.alive) continue;
+      const checkAt=performance.now();
+      if(checkAt-finite(b.dz4OverlapCheckAt,0)>140){
+        b.dz4OverlapCheckAt=checkAt;
+        const eye=new THREE.Vector3(b.pos.x,Math.max(0,finite(b.pos.y,0))+1.6,b.pos.z);
+        if(dz4ResolveActorOverlap(eye,.48,1.6,'bot-'+i)){b.pos.x=eye.x;b.pos.z=eye.z;}
+      }
+    }
+    return dz4OldUpdateBots(dt);
+  };
+
+  // ----------------------- FIRST-PERSON SPECTATE -------------------------
+  // pitch is optional in protocol 2; legacy peers remain valid and default to level aim.
+  const dz4OldPackSnapshot=packSlotSnapshot;
+  packSlotSnapshot=function(){
+    return dz4OldPackSnapshot().map((p,i)=>Object.assign({},p,{pitch:finite(state.slots[i]&&state.slots[i].pitch,0)}));
+  };
+  const dz4OldApplySnapshot=applyFullSnapshot;
+  applyFullSnapshot=function(data){
+    dz4OldApplySnapshot(data);
+    if(Array.isArray(data&&data.snapshot)) data.snapshot.forEach((p,i)=>{
+      if(state.slots[i] && p && Number.isFinite(Number(p.pitch))) state.slots[i].pitch=Math.max(-1.35,Math.min(1.35,Number(p.pitch)));
+    });
+  };
+  const dz4OldApplyRemoteState=applyRemoteState;
+  applyRemoteState=function(data){
+    dz4OldApplyRemoteState(data);
+    const i=Number(data&&data.slot);
+    if(validSlot(i) && Number.isFinite(Number(data.pitch))) state.slots[i].pitch=Math.max(-1.35,Math.min(1.35,Number(data.pitch)));
+  };
+  updateSpectatorCamera=function(dt){
+    if(state.alive||!state.roundActive) return;
+    const fresh=getSpectatorTargets();
+    if(fresh.join(',')!==state.spectatorTargets.join(',')) state.spectatorTargets=fresh;
+    if(!state.spectatorTargets.includes(state.spectatorTarget)) state.spectatorTarget=state.spectatorTargets[0]??-1;
+    if(state.spectatorTarget<0){
+      menuAng+=dt*.18;
+      const observerY=state.floorY+7.5;
+      camera.position.set(state.pos.x+Math.sin(menuAng)*5,observerY,state.pos.z+Math.cos(menuAng)*5);
+      camera.lookAt(state.pos.x,state.floorY+1,state.pos.z);
+      updateSpectatorLabel(); return;
+    }
+    const t=state.slots[state.spectatorTarget];
+    const eyeH=t.crouching?CROUCH_EYE_HEIGHT:PLAYER_EYE_HEIGHT;
+    const floor=Math.max(0,Math.min(3.75,finite(t.pos.y,0)));
+    const eyeX=t.pos.x, eyeY=floor+eyeH, eyeZ=t.pos.z;
+    camera.position.lerp(_dz4SpecPos.set(eyeX,eyeY,eyeZ),Math.min(1,dt*26));
+    const viewYaw=finite(t.yaw,Math.PI)-Math.PI;
+    const viewPitch=Math.max(-1.30,Math.min(1.30,finite(t.pitch,0)));
+    camera.rotation.order='YXZ';
+    camera.rotation.set(viewPitch,viewYaw,0,'YXZ');
+    gunGroup.visible=false;
+    updateSpectatorLabel();
+  };
+  const _dz4SpecPos=new THREE.Vector3();
+
+  // ----------------------- DEEP BLACKOUT / EMP ---------------------------
+  const DZ4_BLACKOUT_HEMI_INTENSITY=.095;
+  const DZ4_BLACKOUT_DIRECTIONAL_FACTOR=.075;
+  const DZ4_BLACKOUT_FOG_DENSITY=.038;
+  const dz4BaseBackground=scene.background&&scene.background.isColor?scene.background.clone():new THREE.Color(0x9fb8cf);
+  const dz4BaseFogColor=scene.fog&&scene.fog.color?scene.fog.color.clone():new THREE.Color(0xbdccd9);
+  const dz4BaseFogDensity=scene.fog&&Number.isFinite(scene.fog.density)?scene.fog.density:NORMAL_FOG_DENSITY;
+  const dz4BaseLights=[];
+  scene.traverse(o=>{
+    if(o.isHemisphereLight||o.isDirectionalLight||o.isAmbientLight) dz4BaseLights.push({light:o,intensity:o.intensity});
+  });
+  const dz4FlashTarget=new THREE.Object3D();
+  dz4FlashTarget.position.set(0,0,-1);
+  camera.add(dz4FlashTarget);
+  const dz4Flashlight=new THREE.SpotLight(0x9ecbff,0,22,Math.PI/5,.68,1.35);
+  dz4Flashlight.position.set(0,-.05,-.05);dz4Flashlight.target=dz4FlashTarget;dz4Flashlight.castShadow=false;
+  camera.add(dz4Flashlight);
+  let dz4BlackoutActive=false;
+  function dz4SetBlackout(active){
+    dz4BlackoutActive=!!active;
+    if(active){
+      scene.background.set(0x030710);
+      if(scene.fog){scene.fog.color.set(0x07101c);scene.fog.density=DZ4_BLACKOUT_FOG_DENSITY;}
+      for(const q of dz4BaseLights){
+        if(q.light.isHemisphereLight||q.light.isAmbientLight) q.light.intensity=DZ4_BLACKOUT_HEMI_INTENSITY;
+        else q.light.intensity=q.intensity*DZ4_BLACKOUT_DIRECTIONAL_FACTOR;
+      }
+      dz4Flashlight.intensity=1.65;
+      dz3BlackoutEl.style.background='radial-gradient(circle at 50% 44%,rgba(12,25,42,.05),rgba(0,0,0,.76) 66%),linear-gradient(180deg,rgba(0,3,9,.52),rgba(0,0,0,.86))';
+    }else{
+      scene.background.copy(dz4BaseBackground);
+      if(scene.fog){scene.fog.color.copy(dz4BaseFogColor);scene.fog.density=state.dynamicEvent&&state.dynamicEvent.type==='fog'?DZ3_FOG_DENSITY:dz4BaseFogDensity;}
+      for(const q of dz4BaseLights) q.light.intensity=q.intensity;
+      dz4Flashlight.intensity=0;
+      dz3BlackoutEl.style.background='radial-gradient(circle at 9% 10%,rgba(255,213,132,.16),transparent 24%),radial-gradient(circle at 91% 10%,rgba(255,213,132,.13),transparent 22%),linear-gradient(180deg,rgba(2,5,10,.42),rgba(0,0,0,.62))';
+    }
+  }
+  const dz4OldBeginBlackout=beginBlackout;
+  beginBlackout=function(endsAt,announce=true){dz4OldBeginBlackout(endsAt,announce);dz4SetBlackout(true);};
+  const dz4OldEndBlackout=endBlackout;
+  endBlackout=function(announce=true){dz4OldEndBlackout(announce);dz4SetBlackout(false);};
+
+  const dz4EmpOverlay=document.createElement('div');dz4EmpOverlay.id='dz4-emp-overlay';
+  const dz4WindOverlay=document.createElement('div');dz4WindOverlay.id='dz4-wind-overlay';
+  const dz4LowGOverlay=document.createElement('div');dz4LowGOverlay.id='dz4-lowg-overlay';
+  const dz4HazardOverlay=document.createElement('div');dz4HazardOverlay.id='dz4-hazard-overlay';
+  const dz4EventCss=document.createElement('style');
+  dz4EventCss.textContent=`
+    #dz4-emp-overlay,#dz4-wind-overlay,#dz4-lowg-overlay,#dz4-hazard-overlay{position:fixed;inset:0;display:none;pointer-events:none;z-index:22;}
+    #dz4-emp-overlay{background:repeating-linear-gradient(180deg,transparent 0 5px,rgba(168,132,255,.075) 6px 7px),radial-gradient(circle at 18% 23%,rgba(155,130,255,.18),transparent 22%),radial-gradient(circle at 80% 67%,rgba(90,220,255,.12),transparent 26%);animation:dz4emp .19s steps(2,end) infinite;mix-blend-mode:screen}
+    #dz4-emp-overlay:after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 0 18%,rgba(190,170,255,.08) 19% 20%,transparent 21% 62%,rgba(100,220,255,.07) 63% 64%,transparent 65%);animation:dz4scan .85s linear infinite}
+    #dz4-wind-overlay{background:repeating-linear-gradient(165deg,transparent 0 27px,rgba(206,190,147,.11) 28px 29px,transparent 30px 54px);animation:dz4wind .55s linear infinite;opacity:.72}
+    #dz4-lowg-overlay{background:radial-gradient(ellipse at 50% 55%,transparent 40%,rgba(73,184,255,.12) 100%);}
+    #dz4-hazard-overlay{background:radial-gradient(ellipse at 50% 90%,rgba(94,185,73,.14),transparent 48%);}
+    @keyframes dz4emp{0%{opacity:.18}50%{opacity:.64}100%{opacity:.28}}@keyframes dz4scan{from{transform:translateX(-8%)}to{transform:translateX(8%)}}@keyframes dz4wind{from{background-position:0 0}to{background-position:70px 30px}}
+  `;
+  document.head.appendChild(dz4EventCss);
+  document.body.append(dz4EmpOverlay,dz4WindOverlay,dz4LowGOverlay,dz4HazardOverlay);
+  const dz4OldBeginEmp=beginEmp;
+  beginEmp=function(endsAt,announce=true){dz4OldBeginEmp(endsAt,announce);dz4EmpOverlay.style.display='block';};
+  const dz4OldEndEmp=endEmp;
+  endEmp=function(announce=true){dz4OldEndEmp(announce);dz4EmpOverlay.style.display='none';};
+
+  // ----------------------- NEW SHARED EVENTS -----------------------------
+  const DZ4_EVENT_DURATIONS=Object.freeze({wind:14000,lowg:13000,hazard:16000,mortar:9200});
+  const DZ4_LOWG_GRAVITY=8.6;
+  const DZ4_LOWG_JUMP_VELOCITY=7.6;
+  const DZ4_WIND_BAZOOKA_DRIFT=1.65;
+  const DZ4_HAZARD_TICK_MS=1000;
+  const DZ4_HAZARD_DAMAGE=4;
+  const DZ4_HAZARD_RADIUS=12.5;
+  const DZ4_MORTAR_WARNING_MS=1800;
+  const DZ4_MORTAR_RADIUS=4.8;
+  const DZ4_MORTAR_MAX_DAMAGE=48;
+  const dz4ImpactSeen=new Set();
+  const dz4MortarRingGeo=new THREE.RingGeometry(.86,1,28);
+  const dz4MortarRings=Array.from({length:3},()=>{
+    const m=new THREE.Mesh(dz4MortarRingGeo,new THREE.MeshBasicMaterial({color:0xff7d45,transparent:true,opacity:.85,side:THREE.DoubleSide,depthWrite:false}));
+    m.rotation.x=-Math.PI/2;m.position.y=.08;m.visible=false;scene.add(m);return m;
+  });
+  const dz4HazardGroup=new THREE.Group();
+  const dz4HazardDisc=new THREE.Mesh(new THREE.CircleGeometry(1,48),new THREE.MeshBasicMaterial({color:0x6cae39,transparent:true,opacity:.10,side:THREE.DoubleSide,depthWrite:false}));
+  dz4HazardDisc.rotation.x=-Math.PI/2;dz4HazardDisc.position.y=.035;dz4HazardGroup.add(dz4HazardDisc);
+  const dz4HazardRing=new THREE.Mesh(new THREE.RingGeometry(.965,1,48),new THREE.MeshBasicMaterial({color:0x9cdf55,transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false}));
+  dz4HazardRing.rotation.x=-Math.PI/2;dz4HazardRing.position.y=.075;dz4HazardGroup.add(dz4HazardRing);dz4HazardGroup.visible=false;scene.add(dz4HazardGroup);
+  let dz4HazardTickAt=0;
+  let dz4WindState=null;
+
+  function dz4NetNow(){return Date.now()+(state.netMode==='multi'?finite(state.hostTimeOffset,0):0);}
+  function dz4IsType(type){return !!(state.dynamicEvent&&state.dynamicEvent.type===`dz4_${type}`&&dz4NetNow()<finite(state.dynamicEvent.endsAt,0));}
+  function dz4SerializeEvent(ev){
+    if(!ev||!String(ev.type||'').startsWith('dz4_'))return null;
+    return {id:String(ev.id||''),type:String(ev.type),startAt:finite(ev.startAt),endsAt:finite(ev.endsAt),windX:finite(ev.windX),windZ:finite(ev.windZ),center:ev.center?{x:finite(ev.center.x),z:finite(ev.center.z)}:null,radius:finite(ev.radius),nextDamageAt:finite(ev.nextDamageAt),strikes:Array.isArray(ev.strikes)?ev.strikes.map(q=>({id:String(q.id),x:finite(q.x),z:finite(q.z),impactAt:finite(q.impactAt),hit:!!q.hit})):[]};
+  }
+  function dz4SetEventOverlays(ev){
+    const typ=ev&&ev.type||'';
+    dz4WindOverlay.style.display=typ==='dz4_wind'?'block':'none';
+    dz4LowGOverlay.style.display=typ==='dz4_lowg'?'block':'none';
+    dz4HazardOverlay.style.display=typ==='dz4_hazard'?'block':'none';
+    if(typ!=='dz4_hazard')dz4HazardGroup.visible=false;
+    if(typ!=='dz4_mortar')dz4MortarRings.forEach(m=>m.visible=false);
+    dz4WindState=typ==='dz4_wind'?{x:finite(ev.windX),z:finite(ev.windZ)}:null;
+  }
+  function dz4ApplyEvent(ev,announce=true){
+    if(!ev||!String(ev.type||'').startsWith('dz4_')){dz4EndEvent(null,false);return;}
+    if(finite(ev.endsAt)<=dz4NetNow()){dz4EndEvent(ev.id,false);return;}
+    state.dynamicEvent={id:String(ev.id||''),type:String(ev.type),startAt:finite(ev.startAt,dz4NetNow()),endsAt:finite(ev.endsAt),windX:finite(ev.windX),windZ:finite(ev.windZ),center:ev.center?{x:finite(ev.center.x),z:finite(ev.center.z)}:null,radius:finite(ev.radius),nextDamageAt:finite(ev.nextDamageAt,dz4NetNow()+DZ4_HAZARD_TICK_MS),strikes:Array.isArray(ev.strikes)?ev.strikes.map(q=>({id:String(q.id),x:finite(q.x),z:finite(q.z),impactAt:finite(q.impactAt),hit:!!q.hit,sent:!!q.hit})):[]};
+    dz4SetEventOverlays(state.dynamicEvent);
+    if(announce){
+      const names={wind:'BÃO CÁT CỤC BỘ — GIÓ GIẬT',lowg:'DỊ THƯỜNG TRỌNG LỰC THẤP',hazard:'VÙNG NGUY HIỂM — RỜI VÙNG ĐỘC',mortar:'MORTAR WAVE — TÌM CHỖ NẤP'};
+      showEventBanner(names[state.dynamicEvent.type.replace('dz4_','')]||'SỰ KIỆN ĐẶC BIỆT',2600);
+      playNoiseBurst(.20,620,.08,'lowpass');playTone(240,115,.24,'triangle',.08);
+    }
+  }
+  function dz4EndEvent(id,announce=true){
+    const ev=state.dynamicEvent;
+    if(id&&ev&&ev.id&&String(id)!==String(ev.id))return;
+    if(ev&&String(ev.type||'').startsWith('dz4_'))state.dynamicEvent=null;
+    dz4SetEventOverlays(null);dz4MortarRings.forEach(m=>m.visible=false);dz4HazardGroup.visible=false;
+    if(announce)showEventBanner('SỰ KIỆN ĐÃ KẾT THÚC',1300);
+  }
+  function dz4StartNextScheduledEvent(netNow){
+    const choices=['emp','wind','lowg','hazard','mortar'];
+    const idx=(Math.floor(state.eventCycle/4)-1)%choices.length;
+    const kind=choices[(idx+choices.length)%choices.length];
+    if(kind==='emp'){
+      const endsAt=netNow+DZ3_EMP_DURATION_MS;beginEmp(endsAt,true);
+      if(state.netMode==='multi')broadcastNet({type:'empStart',endsAt});
+      return;
+    }
+    const id=`dz4-${kind}-${state.matchId}-${state.roundId}-${state.eventCycle}`;
+    const ev={id,type:`dz4_${kind}`,startAt:netNow,endsAt:netNow+DZ4_EVENT_DURATIONS[kind]};
+    if(kind==='wind'){
+      const a=Math.random()*Math.PI*2;ev.windX=Math.cos(a);ev.windZ=Math.sin(a);
+    }else if(kind==='hazard'){
+      ev.center={x:(Math.random()-.5)*24,z:(Math.random()-.5)*24};ev.radius=DZ4_HAZARD_RADIUS;ev.nextDamageAt=netNow+DZ4_HAZARD_TICK_MS;
+    }else if(kind==='mortar'){
+      ev.strikes=[];
+      for(let i=0;i<3;i++)ev.strikes.push({id:`${id}-${i}`,x:(Math.random()-.5)*42,z:(Math.random()-.5)*42,impactAt:netNow+DZ4_MORTAR_WARNING_MS+i*1750,hit:false,sent:false});
+      ev.endsAt=ev.strikes[2].impactAt+850;
+    }
+    dz4ApplyEvent(ev,true);
+    if(state.netMode==='multi')broadcastNet({type:'dz4EventStart',event:dz4SerializeEvent(ev)});
+  }
+  function dz4ShowMortarImpact(data){
+    const id=String(data&&data.eventId||'');if(!id||dz4ImpactSeen.has(id))return;
+    dz4ImpactSeen.add(id);if(dz4ImpactSeen.size>100)dz4ImpactSeen.delete(dz4ImpactSeen.values().next().value);
+    const x=finite(data.x),z=finite(data.z);boom(new THREE.Vector3(x,.55,z));sfxExplosion();dz2AddCrater(x,z,.8);
+    if(state.dynamicEvent&&Array.isArray(state.dynamicEvent.strikes)){
+      const strike=state.dynamicEvent.strikes.find(q=>q.id===id);if(strike){strike.hit=true;strike.sent=true;}
+    }
+  }
+  function dz4ResolveMortarHost(strike){
+    if(!state.isHost&&state.netMode==='multi')return;
+    const eventId=`mortar-impact-${strike.id}`;
+    dz4ShowMortarImpact({eventId,x:strike.x,z:strike.z});
+    const center=new THREE.Vector3(strike.x,.65,strike.z);
+    for(let i=0;i<state.slots.length;i++){
+      const p=state.slots[i];if(!p.on||!inMode(i)||!p.alive)continue;
+      const target=new THREE.Vector3(p.pos.x,finite(p.pos.y,0)+1.0,p.pos.z);
+      const dist=target.distanceTo(center);
+      if(dist>DZ4_MORTAR_RADIUS||!hasLineOfSight(center,target))continue;
+      const dmg=explosionDamage(dist,DZ4_MORTAR_RADIUS,DZ4_MORTAR_MAX_DAMAGE);
+      if(dmg>0){applyDamageToSlot(i,dmg,false,'MORTAR',-1);if(state.netMode==='multi')broadcastNet({type:'hit',targetSlot:i,dmg,isHead:false,wep:'MORTAR',attackerSlot:-1,eventId:`${eventId}-slot-${i}`});}
+    }
+    if(state.netMode==='multi')broadcastNet({type:'dz4MortarImpact',eventId,x:strike.x,z:strike.z});
+  }
+  function dz4UpdateActiveEvent(dt){
+    const ev=state.dynamicEvent;if(!ev||!String(ev.type||'').startsWith('dz4_'))return;
+    const now=dz4NetNow();
+    if(ev.type==='dz4_hazard'){
+      dz4HazardGroup.visible=true;dz4HazardGroup.position.set(ev.center.x,0,ev.center.z);dz4HazardGroup.scale.setScalar(ev.radius);
+      if((state.netMode!=='multi'||state.isHost)&&state.roundActive&&now>=finite(ev.nextDamageAt,now+999)){
+        ev.nextDamageAt=now+DZ4_HAZARD_TICK_MS;
+        for(let i=0;i<state.slots.length;i++){
+          const p=state.slots[i];if(!p.on||!inMode(i)||!p.alive)continue;
+          if(Math.hypot(p.pos.x-ev.center.x,p.pos.z-ev.center.z)<=ev.radius)continue;
+          applyDamageToSlot(i,DZ4_HAZARD_DAMAGE,false,'HAZARD',-1);
+          if(state.netMode==='multi')broadcastNet({type:'hit',targetSlot:i,dmg:DZ4_HAZARD_DAMAGE,isHead:false,wep:'HAZARD',attackerSlot:-1,eventId:`${ev.id}-tick-${Math.floor(now/DZ4_HAZARD_TICK_MS)}-${i}`});
+        }
+      }
+    }else if(ev.type==='dz4_mortar'){
+      for(let i=0;i<dz4MortarRings.length;i++){
+        const q=ev.strikes[i],m=dz4MortarRings[i];
+        if(!q||q.hit||now>=q.impactAt){m.visible=false;continue;}
+        const remain=Math.max(0,q.impactAt-now),ratio=Math.min(1,remain/DZ4_MORTAR_WARNING_MS);
+        m.visible=true;m.position.set(q.x,.085,q.z);m.scale.setScalar(.75+ratio*3.1);m.material.opacity=.42+.48*(1-ratio);
+      }
+      if(state.netMode!=='multi'||state.isHost){
+        for(const q of ev.strikes){if(!q.sent&&now>=q.impactAt){q.sent=true;q.hit=true;dz4ResolveMortarHost(q);}}
+      }
+    }
+    if(now>=ev.endsAt){
+      const id=ev.id;
+      if(state.netMode==='multi'&&state.isHost)broadcastNet({type:'dz4EventEnd',eventId:id});
+      dz4EndEvent(id,false);
+    }
+  }
+  const dz4OldUpdateDynamicEvents=updateDynamicEvents;
+  updateDynamicEvents=function(dt,now){dz4OldUpdateDynamicEvents(dt,now);dz4UpdateActiveEvent(dt);};
+
+  // Dynamic event snapshot is additive; legacy event field remains intact for older clients.
+  const dz4OldLobbyPacket=lobbyPacket;
+  lobbyPacket=function(type,peerId){const packet=dz4OldLobbyPacket(type,peerId);packet.dz4Event=dz4SerializeEvent(state.dynamicEvent);return packet;};
+  const dz4OldApplyFullSnapshot2=applyFullSnapshot;
+  applyFullSnapshot=function(data){
+    dz4OldApplyFullSnapshot2(data);
+    if(data&&data.dz4Event)dz4ApplyEvent(data.dz4Event,false);
+    else if(state.dynamicEvent&&String(state.dynamicEvent.type||'').startsWith('dz4_'))dz4EndEvent(state.dynamicEvent.id,false);
+  };
+
+  // ----------------------- ARCADE BAZOOKA --------------------------------
+  // Values are game-unit tuning only; flight is an authored easing arc, not real-world ballistics.
+  const DZ4_BAZOOKA_TRAVEL_MS=1180;
+  const DZ4_BAZOOKA_RANGE=22;
+  const DZ4_BAZOOKA_ARC_HEIGHT=2.25;
+  const DZ4_BAZOOKA_AOE_RADIUS=8.0;
+  const DZ4_BAZOOKA_MAX_DAMAGE=118;
+  const dz4PendingBazookas=new Map();
+  const dz4BazookaImpactSeen=new Set();
+  const dz4OldSpawnRocketTrail=dz2SpawnRocketTrail;
+  dz2SpawnRocketTrail=function(from,to,id){
+    dz4OldSpawnRocketTrail(from,to,id);
+    const r=dz2RocketPool.find(q=>q.id===id);
+    if(r){r.life=DZ4_BAZOOKA_TRAVEL_MS/1000;r.age=0;r.dz4Arc=true;}
+  };
+  dz2UpdateRockets=function(dt){
+    for(const r of dz2RocketPool){
+      if(r.age>=r.life)continue;
+      r.age+=dt;const t=Math.min(1,r.age/Math.max(.01,r.life));
+      const eased=1-Math.pow(1-t,1.35);const head=r.head.copy(r.from).lerp(r.to,eased);
+      if(r.dz4Arc)head.y+=DZ4_BAZOOKA_ARC_HEIGHT*Math.sin(Math.PI*t);
+      dz2SetLine(r.outer,r.from,head);dz2SetLine(r.inner,r.from,head);
+      const fade=Math.max(0,1-t);r.outer.mat.opacity=.42*fade;r.inner.mat.opacity=.92*fade;
+      if(t>=1){r.outer.line.visible=false;r.inner.line.visible=false;r.dz4Arc=false;}
+    }
+  };
+  function dz4DetonateBazooka(pending){
+    if(!pending||dz4BazookaImpactSeen.has(pending.eventId))return;
+    dz4BazookaImpactSeen.add(pending.eventId);if(dz4BazookaImpactSeen.size>120)dz4BazookaImpactSeen.delete(dz4BazookaImpactSeen.values().next().value);
+    const {slot,x,z,eventId}=pending;
+    const center=new THREE.Vector3(x,.72,z);
+    boom(center);sfxExplosion();dz2AddCrater(x,z,1.35);
+    for(let i=0;i<state.slots.length;i++){
+      const t=state.slots[i];if(!t.on||!inMode(i)||!t.alive)continue;
+      if(state.gameMode!=='ffa'&&isAlly(slot,i))continue;
+      const target=new THREE.Vector3(t.pos.x,finite(t.pos.y,0)+1.0,t.pos.z);
+      const dist=target.distanceTo(center);
+      if(dist>DZ4_BAZOOKA_AOE_RADIUS||!hasLineOfSight(center,target))continue;
+      const dmg=explosionDamage(dist,DZ4_BAZOOKA_AOE_RADIUS,DZ4_BAZOOKA_MAX_DAMAGE);
+      if(dmg<=0)continue;
+      applyDamageToSlot(i,dmg,false,'BAZOOKA',slot);
+      if(state.netMode==='multi')broadcastNet({type:'hit',targetSlot:i,dmg,isHead:false,wep:'BAZOOKA',attackerSlot:slot,eventId:`${eventId}-hit-${i}`});
+    }
+    if(state.netMode==='multi')broadcastNet({type:'specialUse',x,z,eventId,ownerSlot:slot});
+    dz2UpdateBounty(true);
+  }
+  dzHostResolveSpecial=function(slot){
+    const p=state.slots[slot];if(!p||!p.alive||finite(p.specialAmmo,0)<=0||!state.roundActive)return false;
+    p.specialAmmo=0;const viewYaw=finite(p.yaw)-Math.PI;
+    const wind=state.dynamicEvent&&state.dynamicEvent.type==='dz4_wind'?state.dynamicEvent:null;
+    const drift=wind?DZ4_WIND_BAZOOKA_DRIFT:0;
+    const x=Math.max(-ARENA_HALF+2,Math.min(ARENA_HALF-2,p.pos.x-Math.sin(viewYaw)*DZ4_BAZOOKA_RANGE+finite(wind&&wind.windX)*drift));
+    const z=Math.max(-ARENA_HALF+2,Math.min(ARENA_HALF-2,p.pos.z-Math.cos(viewYaw)*DZ4_BAZOOKA_RANGE+finite(wind&&wind.windZ)*drift));
+    const from=[p.pos.x-Math.sin(viewYaw)*.55,Math.max(1.1,finite(p.pos.y,0)+1.4),p.pos.z-Math.cos(viewYaw)*.55];
+    const eventId=`bazooka-${state.matchId}-${state.roundId}-${slot}-${Date.now().toString(36)}`;
+    dz2SpatialCueSlot('bazooka',slot);dz2SpawnRocketTrail(from,[x,z],eventId);
+    if(slot===state.localSlot){state.gunKick=Math.min(.18,state.gunKick+.12);state.screenShake=Math.min(.14,state.screenShake+.055);}
+    playTone(112,48,.48,'sawtooth',.16);playNoiseBurst(.16,320,.13,'lowpass');
+    const pending={slot,x,z,eventId,impactAt:dz4NetNow()+DZ4_BAZOOKA_TRAVEL_MS};
+    dz4PendingBazookas.set(eventId,pending);
+    if(state.netMode==='multi'){
+      broadcastNet({type:'dz4BazookaLaunch',eventId,slot,from,to:[x,z],travelMs:DZ4_BAZOOKA_TRAVEL_MS});
+      broadcastNet({type:'specialAmmo',slot,amount:0});
+    }
+    dz2UpdateSpecialHud();dz2UpdateBounty(true);return true;
+  };
+  function dz4UpdatePendingBazookas(){
+    if(state.netMode==='multi'&&!state.isHost)return;
+    const now=dz4NetNow();
+    for(const [id,pending] of dz4PendingBazookas){
+      if(now<pending.impactAt)continue;
+      dz4PendingBazookas.delete(id);
+      if(state.roundActive)dz4DetonateBazooka(pending);
+    }
+  }
+
+  // Host-authoritative event messages. Unknown dz4 messages are safely ignored by older protocol-2 clients.
+  const dz4OldHandleNetMessage=handleNetMessage;
+  handleNetMessage=function(data,fromPeerId=null){
+    if(data&&typeof data==='object'&&typeof data.type==='string'&&!state.isHost&&dz2ValidHostPacket(data)){
+      if(data.type==='dz4EventStart'){if(data.event)dz4ApplyEvent(data.event,true);return;}
+      if(data.type==='dz4EventEnd'){dz4EndEvent(data.eventId,false);return;}
+      if(data.type==='dz4MortarImpact'){dz4ShowMortarImpact(data);return;}
+      if(data.type==='dz4BazookaLaunch'){
+        if(dz2RememberEvent('dz4-launch:'+data.eventId)){
+          dz2SpawnRocketTrail(data.from,data.to,data.eventId);
+          if(Number(data.slot)===state.localSlot){state.gunKick=Math.min(.18,state.gunKick+.12);state.screenShake=Math.min(.14,state.screenShake+.055);}
+          dz2SpatialCueAt('bazooka',finite(data.from&&data.from[0]),finite(data.from&&data.from[2]));
+          playTone(112,48,.48,'sawtooth',.13);playNoiseBurst(.14,320,.12,'lowpass');
+        }
+        return;
+      }
+    }
+    return dz4OldHandleNetMessage(data,fromPeerId);
+  };
+
+  // Round/menu teardown cancels pending impacts and resets only v4 event visuals.
+  function dz4ClearPending(){dz4PendingBazookas.clear();dz4ImpactSeen.clear();dz4BazookaImpactSeen.clear();}
+  const dz4OldEndRound=endRound;
+  endRound=function(){dz4ClearPending();if(state.dynamicEvent&&String(state.dynamicEvent.type||'').startsWith('dz4_'))dz4EndEvent(state.dynamicEvent.id,false);return dz4OldEndRound.apply(this,arguments);};
+  const dz4OldResetRound=resetRound;
+  resetRound=function(){dz4ClearPending();if(state.dynamicEvent&&String(state.dynamicEvent.type||'').startsWith('dz4_'))dz4EndEvent(state.dynamicEvent.id,false);return dz4OldResetRound.apply(this,arguments);};
+  const dz4OldCleanupWorld=cleanupDzWorldObjects;
+  cleanupDzWorldObjects=function(){dz4ClearPending();if(state.dynamicEvent&&String(state.dynamicEvent.type||'').startsWith('dz4_'))dz4EndEvent(state.dynamicEvent.id,false);return dz4OldCleanupWorld.apply(this,arguments);};
+  const dz4OldUpdateOnline=updateOnlineGameplay;
+  updateOnlineGameplay=function(dt,now){dz4OldUpdateOnline(dt,now);dz4UpdatePendingBazookas();};
+
+  // Low-G is an arcade-only movement modifier. No projectile/real-world ballistic constants are used.
+  function dz4IsLowG(){return dz4IsType('lowg');}
+
 
   requestAnimationFrame(animate);
 })();
