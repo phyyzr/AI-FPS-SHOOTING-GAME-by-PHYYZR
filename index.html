@@ -1456,7 +1456,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       sfxExplosion();
       boom(center);
       // Thùng nổ có sức nổ nhỏ hơn lựu đạn một chút, nhưng vẫn nguy hiểm sát tâm.
-      const radius = 7.5, maxDamage = 170;
+      const radius = 8.5, maxDamage = 200;
       const authoritative = state.netMode !== 'multi' || state.isHost;
       if (authoritative && !remoteVisual) {
         state.blast = center.clone();
@@ -4000,7 +4000,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   }
   function dzZonesSnapshot(){return dzZones.map(z=>({id:z.id,type:z.type,x:z.x,z:z.z,radius:z.radius,endsAt:z.endsAt}));}
   function dzZoneAt(x,z,type){return dzZones.find(q=>(!type||q.type===type)&&Math.hypot(x-q.x,z-q.z)<=q.radius);}
-  function getZoneSpeedMultiplier(x,z){return dzZoneAt(x,z,'slow') ? .56 : 1;}
+  function getZoneSpeedMultiplier(x,z){return dzZoneAt(x,z,'slow') ? .35 : 1;}
   function syncDzZones(list){
     if(!Array.isArray(list))return;
     const keep=new Set(list.map(z=>String(z.id)));
@@ -4114,7 +4114,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     // Local visual flash and slow movement are evaluated on every client.
     const localFlash=dzZoneAt(state.pos.x,state.pos.z,'flash');
     if(localFlash&&!state._dzInsideFlash&&netNow>=dzFlashCooldownUntil&&finite(dz2FlashDampUntil[localFlash.id])<=netNow){
-      state.blindLevel=Math.max(state.blindLevel,.82);dzFlashCooldownUntil=netNow+6500;
+      state.blindLevel=Math.max(state.blindLevel,.95);dzFlashCooldownUntil=netNow+4500;
       playNoiseBurst(.28,1200,.1,'lowpass');playTone(1200,440,.18,'sine',.08);
     }
     state._dzInsideFlash=!!localFlash;
