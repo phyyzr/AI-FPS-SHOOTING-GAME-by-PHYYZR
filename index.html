@@ -1203,6 +1203,57 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       addBox(wx,4.08,wz-d*4.12,7.95,.72,.14,roofRailMat,true);
     }
   }
+  // MID CATWALK: a compact elevated lane above the central monument.
+  // All geometry/materials are created once; ramps are walkable surfaces shared by players and bots.
+  const DZ3_MID_DECK_TOP = 3.72;
+  const dz3MidDeckMat = new THREE.MeshStandardMaterial({color:0x3b4652,roughness:.48,metalness:.62});
+  addBox(0,3.60,0,10.4,.24,3.6,dz3MidDeckMat,true);
+  walkablePlatforms.push({minX:-5.2,maxX:5.2,minZ:-1.8,maxZ:1.8,topY:DZ3_MID_DECK_TOP,kind:'mid-catwalk'});
+
+  // Instanced supports keep the added structure to one draw call.
+  const dz3SupportGeo = new THREE.BoxGeometry(.22,3.48,.22);
+  const dz3SupportMat = new THREE.MeshStandardMaterial({color:0x29343f,roughness:.56,metalness:.68});
+  const dz3Supports = new THREE.InstancedMesh(dz3SupportGeo,dz3SupportMat,4);
+  const dz3SupportMatrix = new THREE.Matrix4();
+  let dz3SupportIndex = 0;
+  for(const sx of [-4.72,4.72]) for(const sz of [-1.38,1.38]){
+    dz3SupportMatrix.makeTranslation(sx,1.74,sz);
+    dz3Supports.setMatrixAt(dz3SupportIndex++,dz3SupportMatrix);
+    colliders.push({minX:sx-.11,maxX:sx+.11,minY:0,maxY:3.48,minZ:sz-.11,maxZ:sz+.11,mesh:dz3Supports});
+  }
+  dz3Supports.castShadow=true;dz3Supports.receiveShadow=true;scene.add(dz3Supports);bulletTargets.push(dz3Supports);
+
+  const dz3CatwalkRailMat = new THREE.MeshStandardMaterial({color:0x586675,roughness:.42,metalness:.72});
+  // Side rails are low enough to shoot over, but prevent casual falls from the deck.
+  addBox(0,4.00,-1.73,10.1,.56,.12,dz3CatwalkRailMat,true);
+  addBox(0,4.00, 1.73,10.1,.56,.12,dz3CatwalkRailMat,true);
+
+  const dz3RampMat = new THREE.MeshStandardMaterial({color:0x596672,roughness:.72,metalness:.30,side:THREE.DoubleSide});
+  const dz3RampMarkMat = new THREE.LineBasicMaterial({color:0x293640,transparent:true,opacity:.78});
+  function addDzMidRamp(lowX,highX,z){
+    const halfW=1.18,lowY=.04,highY=DZ3_MID_DECK_TOP;
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute([
+      lowX,lowY,z-halfW, lowX,lowY,z+halfW,
+      highX,highY,z+halfW, highX,highY,z-halfW
+    ],3));
+    geo.setIndex([0,1,2,0,2,3]);geo.computeVertexNormals();
+    const mesh=new THREE.Mesh(geo,dz3RampMat);mesh.castShadow=false;mesh.receiveShadow=true;scene.add(mesh);bulletTargets.push(mesh);
+    walkableRamps.push({axis:'x',lowX,highX,z,halfW,lowY,highY,minX:Math.min(lowX,highX),maxX:Math.max(lowX,highX),minY:lowY,maxY:highY,mesh});
+    return {lowX,highX,z,halfW,lowY,highY};
+  }
+  const dz3MidRamps=[addDzMidRamp(-14,-5.2,0),addDzMidRamp(14,5.2,0)];
+  const dz3RampMarks=[];
+  for(const ramp of dz3MidRamps){
+    for(let i=1;i<=9;i++){
+      const t=i/10,x=ramp.lowX+(ramp.highX-ramp.lowX)*t,y=ramp.lowY+(ramp.highY-ramp.lowY)*t+.018;
+      dz3RampMarks.push(x,y,ramp.z-ramp.halfW+.05,x,y,ramp.z+ramp.halfW-.05);
+    }
+  }
+  const dz3RampMarkGeo=new THREE.BufferGeometry();
+  dz3RampMarkGeo.setAttribute('position',new THREE.Float32BufferAttribute(dz3RampMarks,3));
+  const dz3RampMarkMesh=new THREE.LineSegments(dz3RampMarkGeo,dz3RampMarkMat);scene.add(dz3RampMarkMesh);
+
   function getWalkableGroundHeight(x,z,referenceFloor=0,maxStepUp=DZ_MAX_STEP_UP) {
     // Only surfaces below the actor's feet (plus a small step-up allowance) can support it.
     // In particular, an overhead roof at y=3.7 is invisible to a player inside at floor y=0.
@@ -1213,11 +1264,19 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       if(x>=p.minX&&x<=p.maxX&&z>=p.minZ&&z<=p.maxZ&&p.topY<=ceiling&&p.topY>floor) floor=p.topY;
     }
     for(const r of walkableRamps){
-      if(Math.abs(x-r.x)>r.halfW||r.d*(z-(r.zLow-r.d*8.35))<4.72||r.d*(z-(r.zLow-r.d*8.35))>8.35)continue;
-      const along=r.d*(z-(r.zLow-r.d*8.35));
-      const t=Math.max(0,Math.min(1,(8.35-along)/(8.35-4.72)));
-      const rampY=r.lowY+(r.highY-r.lowY)*t;
-      if(rampY<=ceiling&&rampY>floor)floor=rampY;
+      let rampY=null;
+      if(r.axis==='x'){
+        if(z<r.z-r.halfW||z>r.z+r.halfW||x<r.minX||x>r.maxX)continue;
+        const span=r.highX-r.lowX;if(Math.abs(span)<1e-6)continue;
+        const t=Math.max(0,Math.min(1,(x-r.lowX)/span));
+        rampY=r.lowY+(r.highY-r.lowY)*t;
+      }else{
+        if(Math.abs(x-r.x)>r.halfW||r.d*(z-(r.zLow-r.d*8.35))<4.72||r.d*(z-(r.zLow-r.d*8.35))>8.35)continue;
+        const along=r.d*(z-(r.zLow-r.d*8.35));
+        const t=Math.max(0,Math.min(1,(8.35-along)/(8.35-4.72)));
+        rampY=r.lowY+(r.highY-r.lowY)*t;
+      }
+      if(rampY!==null&&rampY<=ceiling&&rampY>floor)floor=rampY;
     }
     return floor;
   }
@@ -1600,6 +1659,18 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       if(pos.x+radius>minX&&pos.x-radius<maxX&&pos.z+radius>minZ&&pos.z-radius<maxZ&&bodyMaxY>c.minY+DZ_FLOOR_EPSILON&&bodyMinY<c.maxY-DZ_FLOOR_EPSILON)return true;
     }
     return false;
+  }
+
+  // Clamp upward motion at the underside of a solid deck/roof; never snap an actor through it.
+  function dz3CeilingEyeLimit(x,z,floorY,eyeY,radius=.42,height=1.65){
+    let limit=Infinity;
+    for(const c of colliders){
+      if(c.minY<=floorY+.08)continue;
+      if(x+radius<=c.minX+DZ_COLLISION_MARGIN||x-radius>=c.maxX-DZ_COLLISION_MARGIN||z+radius<=c.minZ+DZ_COLLISION_MARGIN||z-radius>=c.maxZ-DZ_COLLISION_MARGIN)continue;
+      const bodyMin=eyeY-height+DZ_FLOOR_EPSILON,bodyMax=eyeY+.06;
+      if(bodyMin<c.maxY-DZ_FLOOR_EPSILON&&bodyMax>c.minY+DZ_FLOOR_EPSILON)limit=Math.min(limit,c.minY-.08);
+    }
+    return limit;
   }
 
   function hasLineOfSight(from, to) {
@@ -2020,8 +2091,9 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         }else{b.pos.y=nextFloor;b.aiFallTarget=null;b.aiFallVel=0;}
         return true;
       };
-      const movedX=botMoveAxis('x',moveDir.x*speed*dt);
-      const movedZ=botMoveAxis('z',moveDir.z*speed*dt);
+      const botZoneSpeed=speed*getZoneSpeedMultiplier(b.pos.x,b.pos.z);
+      const movedX=botMoveAxis('x',moveDir.x*botZoneSpeed*dt);
+      const movedZ=botMoveAxis('z',moveDir.z*botZoneSpeed*dt);
       if(movedX||movedZ)b.walkPhase+=dt*speed*2.4;
       if(!movedX&&!movedZ)b.aiStrafe*=-1;
       if (state.netMode === 'multi' && performance.now() - (b.sent||0) > 60) { b.sent = performance.now(); broadcastNet({ type:'state', slot:i, x:b.pos.x, y:Math.max(0,Math.min(3.75,finite(b.pos.y,0))), z:b.pos.z, yaw:b.yaw, crouch:b.crouching, moving:movedX||movedZ, alive:b.alive }); }
@@ -2671,7 +2743,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     return state.slots.map((p, i) => ({
       id:i, name:p.name, team:p.team, on:!!p.on, isBot:!!p.isBot,
       hp:finite(p.hp,100), ap:finite(p.ap,50), alive:!!p.alive,
-      x:finite(p.pos && p.pos.x), z:finite(p.pos && p.pos.z), yaw:finite(p.yaw),
+      x:finite(p.pos && p.pos.x), y:finite(p.pos && p.pos.y), z:finite(p.pos && p.pos.z), yaw:finite(p.yaw),
       crouch:!!p.crouching, k:p.k||0, d:p.d||0, a:p.a||0,
       peerId:p.peerId || null, ammo:Array.isArray(p.ammo)?p.ammo.slice(0,3):null, reserve:Array.isArray(p.reserve)?p.reserve.slice(0,3):null, utils:p.utils?Object.assign({},p.utils):null, weaponIdx:finite(p.weaponIdx,0)
     }));
@@ -2687,7 +2759,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       roundTime:state.roundTime, transitionAt:finite(state.transitionAt,0),
       roundResult:state.roundResult ? Object.assign({},state.roundResult) : null,
       snapshot:packSlotSnapshot(),
-      event:state.dynamicEvent ? (state.dynamicEvent.type==='redzone' ? {type:'redzone',center:[state.dynamicEvent.center.x,state.dynamicEvent.center.z],radius:state.dynamicEvent.radius,strikeAt:state.dynamicEvent.strikeAt,eventId:state.dynamicEvent.eventId,hit:!!state.dynamicEvent.hit} : {type:'fog',endsAt:state.dynamicEvent.endsAt}) : null,
+      event:state.dynamicEvent ? (state.dynamicEvent.type==='redzone' ? {type:'redzone',center:[state.dynamicEvent.center.x,state.dynamicEvent.center.z],radius:state.dynamicEvent.radius,strikeAt:state.dynamicEvent.strikeAt,eventId:state.dynamicEvent.eventId,hit:!!state.dynamicEvent.hit} : {type:state.dynamicEvent.type,endsAt:finite(state.dynamicEvent.endsAt,0)}) : null,
       medkits:medkits.map(m=>({id:m.id,active:m.active,respawnAt:m.respawnAt})),
       local: you >= 0 ? {
         hp:state.slots[you].hp, ap:state.slots[you].ap, alive:state.slots[you].alive,
@@ -2706,7 +2778,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       if (!s || !p) return;
       s.team = finite(p.team, s.team); s.hp = finite(p.hp, s.hp); s.ap = finite(p.ap, s.ap);
       s.alive = !!p.alive; s.k = finite(p.k, s.k||0); s.d = finite(p.d, s.d||0); s.a = finite(p.a, s.a||0);
-      s.pos.set(finite(p.x,s.pos.x), 0, finite(p.z,s.pos.z));
+      s.pos.set(finite(p.x,s.pos.x), Math.max(0,Math.min(3.75,finite(p.y,0))), finite(p.z,s.pos.z));
       s.netTarget.copy(s.pos); s.netPosValid = true;
       s.yaw = finite(p.yaw,s.yaw); s.crouching = !!p.crouch;
       if(Array.isArray(p.ammo))s.ammo=p.ammo.slice(0,3);
@@ -2729,11 +2801,14 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     }
     if(Array.isArray(data.medkits))data.medkits.forEach(m=>setMedkitState(Number(m.id),!!m.active,finite(m.respawnAt,0)));
     if(data.event&&data.event.type==='redzone'){
+      endBlackout(false);endEmp(false);endTacticalFog(false);
       beginRedzone(data.event.center,data.event.radius,data.event.strikeAt,data.event.eventId,false);
       if(state.dynamicEvent&&data.event.hit)state.dynamicEvent.hit=true;
     }
-    else if(data.event&&data.event.type==='fog')beginTacticalFog(data.event.endsAt,false);
-    else { clearRedzoneVisual(); endTacticalFog(false); }
+    else if(data.event&&data.event.type==='fog'){endBlackout(false);endEmp(false);beginTacticalFog(data.event.endsAt,false);}
+    else if(data.event&&data.event.type==='blackout'){clearRedzoneVisual();endTacticalFog(false);endEmp(false);beginBlackout(data.event.endsAt,false);}
+    else if(data.event&&data.event.type==='emp'){clearRedzoneVisual();endTacticalFog(false);endBlackout(false);beginEmp(data.event.endsAt,false);}
+    else { clearRedzoneVisual(); endTacticalFog(false); endBlackout(false); endEmp(false); }
     updateHud();
   }
 
@@ -3290,6 +3365,10 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     }
     if (data.type === 'fogStart') { beginTacticalFog(data.endsAt,false); return; }
     if (data.type === 'fogEnd') { endTacticalFog(false); return; }
+    if (data.type === 'blackoutStart') { beginBlackout(data.endsAt,false); return; }
+    if (data.type === 'blackoutEnd') { endBlackout(false); return; }
+    if (data.type === 'empStart') { beginEmp(data.endsAt,false); return; }
+    if (data.type === 'empEnd') { endEmp(false); return; }
     if (data.type === 'readyCount') return; // Bỏ hoàn toàn trạng thái sẵn sàng cũ giữa các round.
   }
 
@@ -3630,6 +3709,37 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   // ------------------------- DYNAMIC EVENTS ------------------------------
   let redzoneGroup=null;
   const NORMAL_FOG_DENSITY=.0145;
+  const DZ3_FOG_DENSITY=.052;
+  const DZ3_FOG_DURATION_MS=18000;
+  const DZ3_BLACKOUT_DURATION_MS=12000;
+  const DZ3_EMP_DURATION_MS=9000;
+  let dz3EmpEndsAt=0;
+  const dz3BlackoutEl=document.createElement('div');dz3BlackoutEl.id='dz3-blackout';
+  dz3BlackoutEl.style.cssText='position:fixed;inset:0;z-index:17;display:none;pointer-events:none;background:radial-gradient(circle at 9% 10%,rgba(255,213,132,.16),transparent 24%),radial-gradient(circle at 91% 10%,rgba(255,213,132,.13),transparent 22%),linear-gradient(180deg,rgba(2,5,10,.42),rgba(0,0,0,.62));';
+  document.body.appendChild(dz3BlackoutEl);
+  const dz3EmpEl=document.createElement('div');dz3EmpEl.id='dz3-emp-status';dz3EmpEl.textContent='EMP · RADAR NHIỄU';
+  dz3EmpEl.style.cssText='position:fixed;top:72px;left:50%;transform:translateX(-50%);z-index:29;display:none;pointer-events:none;padding:6px 11px;border:1px solid rgba(153,132,255,.65);border-radius:7px;background:rgba(15,10,35,.82);color:#c9bcff;font:900 10px Inter,Arial,sans-serif;letter-spacing:1px;box-shadow:0 0 18px rgba(140,110,255,.18);';
+  document.body.appendChild(dz3EmpEl);
+  function beginBlackout(endsAt,announce=true){
+    state.dynamicEvent={type:'blackout',endsAt:finite(endsAt,dz2NetNow()+DZ3_BLACKOUT_DURATION_MS)};
+    dz3BlackoutEl.style.display='block';
+    if(announce){showEventBanner('BLACKOUT — MẤT ĐIỆN TẠM THỜI',2200);playNoiseBurst(.26,620,.11,'lowpass');playTone(190,78,.22,'sawtooth',.06);}
+  }
+  function endBlackout(announce=true){
+    dz3BlackoutEl.style.display='none';
+    if(state.dynamicEvent&&state.dynamicEvent.type==='blackout')state.dynamicEvent=null;
+    if(announce)showEventBanner('NGUỒN ĐIỆN ĐÃ ỔN ĐỊNH',1500);
+  }
+  function beginEmp(endsAt,announce=true){
+    dz3EmpEndsAt=finite(endsAt,dz2NetNow()+DZ3_EMP_DURATION_MS);
+    state.dynamicEvent={type:'emp',endsAt:dz3EmpEndsAt};dz3EmpEl.style.display='block';
+    if(announce){showEventBanner('EMP — NHIỄU TÍN HIỆU RADAR',2100);playTone(780,180,.24,'square',.045);}
+  }
+  function endEmp(announce=true){
+    dz3EmpEndsAt=0;dz3EmpEl.style.display='none';
+    if(state.dynamicEvent&&state.dynamicEvent.type==='emp')state.dynamicEvent=null;
+    if(announce)showEventBanner('TÍN HIỆU RADAR ĐÃ PHỤC HỒI',1400);
+  }
   function showEventBanner(text,ms=1800){const b=el('event-banner');b.textContent=text;b.style.opacity='1';clearTimeout(showEventBanner._t);showEventBanner._t=setTimeout(()=>b.style.opacity='0',ms);}
   function clearRedzoneVisual(){if(redzoneGroup){scene.remove(redzoneGroup);redzoneGroup.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});redzoneGroup=null;}if(state.dynamicEvent&&state.dynamicEvent.type==='redzone')state.dynamicEvent=null;}
   function makeRedzoneVisual(center,radius){
@@ -3663,7 +3773,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   }
   function beginTacticalFog(endsAt,announce=true){
     state.dynamicEvent={type:'fog',endsAt:finite(endsAt,Date.now()+14000)};
-    scene.fog.density=.036;if(announce){showEventBanner('SƯƠNG MÙ CHIẾN THUẬT — GIẢM TẦM NHÌN',2600);playNoiseBurst(.42,900,.12,'lowpass');}
+    scene.fog.density=DZ3_FOG_DENSITY;if(announce){showEventBanner('SƯƠNG MÙ CHIẾN THUẬT — GIẢM TẦM NHÌN',2600);playNoiseBurst(.42,900,.12,'lowpass');}
   }
   function endTacticalFog(announce=true){
     if(scene.fog)scene.fog.density=NORMAL_FOG_DENSITY;
@@ -3677,14 +3787,20 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       state.eventTimer-=dt;
       if(state.eventTimer<=0){
         state.eventCycle++;
-        if(state.eventCycle%2===1){
+        if(state.eventCycle%4===1){
           const centers=[[-10,0],[10,0],[0,-9],[0,9]];const c=centers[Math.floor(Math.random()*centers.length)];
           const strikeAt=netNow+5200,eventId=`rz-${state.matchId}-${state.roundId}-${state.eventCycle}`;
           beginRedzone(c,9,strikeAt,eventId,true);
           if(state.netMode==='multi')broadcastNet({type:'redzoneStart',center:c,radius:9,strikeAt,eventId});
-        }else{
-          const endsAt=netNow+11500;beginTacticalFog(endsAt,true);
+        }else if(state.eventCycle%4===2){
+          const endsAt=netNow+DZ3_FOG_DURATION_MS;beginTacticalFog(endsAt,true);
           if(state.netMode==='multi')broadcastNet({type:'fogStart',endsAt});
+        }else if(state.eventCycle%4===3){
+          const endsAt=netNow+DZ3_BLACKOUT_DURATION_MS;beginBlackout(endsAt,true);
+          if(state.netMode==='multi')broadcastNet({type:'blackoutStart',endsAt});
+        }else{
+          const endsAt=netNow+DZ3_EMP_DURATION_MS;beginEmp(endsAt,true);
+          if(state.netMode==='multi')broadcastNet({type:'empStart',endsAt});
         }
         state.eventTimer=18;
       }
@@ -3697,6 +3813,10 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       if(!state.dynamicEvent.hit&&remain<=5)showEventBanner(`REDZONE TRONG ${remain}s`,300);
     }else if(state.dynamicEvent&&state.dynamicEvent.type==='fog'&&netNow>=state.dynamicEvent.endsAt){
       endTacticalFog(true);if(state.netMode==='multi'&&state.isHost)broadcastNet({type:'fogEnd'});
+    }else if(state.dynamicEvent&&state.dynamicEvent.type==='blackout'&&netNow>=state.dynamicEvent.endsAt){
+      endBlackout(true);if(state.netMode==='multi'&&state.isHost)broadcastNet({type:'blackoutEnd'});
+    }else if(state.dynamicEvent&&state.dynamicEvent.type==='emp'&&netNow>=state.dynamicEvent.endsAt){
+      endEmp(true);if(state.netMode==='multi'&&state.isHost)broadcastNet({type:'empEnd'});
     }
   }
 
@@ -3762,18 +3882,25 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     c.save(); c.setLineDash([3,2]); c.strokeStyle='rgba(95,205,255,.55)'; c.lineWidth=1;
     for(const deck of elevatedDecks){const p=map(deck.x-deck.w/2,deck.z-deck.d/2);c.strokeRect(p.x,p.y,deck.w*sc,deck.d*sc);c.fillStyle='rgba(95,205,255,.8)';c.font='8px sans-serif';c.fillText('▲',p.x+deck.w*sc/2-3,p.y+deck.d*sc/2+3);}
     c.strokeStyle='rgba(95,205,255,.75)';c.lineWidth=2;
-    for(const ramp of walkableRamps){const a=map(ramp.x,ramp.zLow),b=map(ramp.x,ramp.zHigh);c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}
+    for(const ramp of walkableRamps){const a=ramp.axis==='x'?map(ramp.lowX,ramp.z):map(ramp.x,ramp.zLow),b=ramp.axis==='x'?map(ramp.highX,ramp.z):map(ramp.x,ramp.zHigh);c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}
+    // Mid catwalk footprint and access ramps.
+    c.fillStyle='rgba(120,185,220,.18)';mapBlock(0,0,10.4,3.6);
     c.restore();
     if(state.dynamicEvent&&state.dynamicEvent.type==='redzone'){
       const p=map(state.dynamicEvent.center.x,state.dynamicEvent.center.z);c.fillStyle='rgba(255,30,55,.24)';c.strokeStyle='#ff4356';c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,state.dynamicEvent.radius*sc,0,Math.PI*2);c.fill();c.stroke();
     }
     for(const m of medkits){if(!m.active)continue;const p=map(m.x,m.z);c.fillStyle='#18e0b7';c.fillRect(p.x-3,p.y-3,6,6);}
     for(let i=0;i<8;i++){
-      const s=state.slots[i];if(!s.on||!s.alive||!inMode(i))continue;
-      // Team chỉ hiện đồng đội; Solo hiện mọi người còn sống.
-      if(i!==state.localSlot&&state.gameMode!=='ffa'&&!isAlly(i,state.localSlot))continue;
-      const p=map(s.pos.x,s.pos.z),col=i===state.localSlot?'#ffffff':(state.gameMode==='ffa'?SLOT_HEX[i]:'#18e0b7');
-      c.save();c.translate(p.x,p.y);c.rotate(s.yaw);c.fillStyle=col;c.beginPath();c.moveTo(0,-7);c.lineTo(5,6);c.lineTo(0,3);c.lineTo(-5,6);c.closePath();c.fill();c.restore();
+      const s=state.slots[i];if(!s.on||!inMode(i))continue;
+      // Team HUD keeps allies visible even after they are eliminated; FFA never reveals other players here.
+      const isSelf=i===state.localSlot,isAllyMarker=!isSelf&&state.gameMode!=='ffa'&&isAlly(i,state.localSlot);
+      if(!isSelf&&!isAllyMarker)continue;
+      const p=map(s.pos.x,s.pos.z),col=isSelf?'#ffffff':'#18e0b7';
+      c.save();c.translate(p.x,p.y);
+      if(!s.alive){c.strokeStyle=col;c.lineWidth=1.8;c.beginPath();c.moveTo(-3.5,-3.5);c.lineTo(3.5,3.5);c.moveTo(3.5,-3.5);c.lineTo(-3.5,3.5);c.stroke();c.restore();continue;}
+      // Canvas points north/up by default; world heading is represented by model yaw.
+      const arrowRotation=Math.PI-finite(s.yaw,0);
+      c.rotate(arrowRotation);c.fillStyle=col;c.beginPath();c.moveTo(0,-7);c.lineTo(5,6);c.lineTo(0,3);c.lineTo(-5,6);c.closePath();c.fill();c.restore();
     }
     c.restore();c.strokeStyle='rgba(230,240,250,.58)';c.lineWidth=2;c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.stroke();
   }
@@ -4165,6 +4292,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         if(!tryMoveAxis('x',state.vel.x*dt))state.vel.x=0;
         if(!tryMoveAxis('z',state.vel.z*dt))state.vel.z=0;
         state.pos.y += state.vel.y * dt;
+        if(state.vel.y>0){const ceiling=dz3CeilingEyeLimit(state.pos.x,state.pos.z,finite(state.floorY,0),state.pos.y,.42,targetEye);if(ceiling<state.pos.y){state.pos.y=Math.max(finite(state.floorY,0)+targetEye,ceiling);state.vel.y=0;}}
         // While airborne, query against the current feet height: this allows landing on a roof from above,
         // but prevents a player below the roof from selecting that roof as its ground.
         const feetNow=Math.max(0,state.pos.y-targetEye);
@@ -4340,10 +4468,10 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   // DUEL ZONE PATCH PACK — INPUT SAFETY, MATCH SYNC, ZONES, SUPPLY, CLEANUP
   // Giữ protocol PeerJS hiện tại (protocol 2); message mới chỉ là trường bổ sung.
   // =======================================================================
-  const DZ_PATCH_VERSION = '2026.12.23-r1';
+  const DZ_PATCH_VERSION = '2026.12.24-r2';
   const DZ_ZONE_DURATION_MS = 12000;
   const DZ_ZONE_RADIUS = 7.2;
-  const DZ_ZONE_TYPES = ['slow', 'flash', 'decay'];
+  const DZ_ZONE_TYPES = ['slow', 'flash', 'decay', 'speed', 'jammer'];
   const dzZones = [];
   const dzLoot = [];
   let dzAirdrop = null;
@@ -4440,8 +4568,8 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   dzMenuModal.addEventListener('click', e => { if (e.target === dzMenuModal) closeDzMenuModal(); });
   returnToMenu = askReturnToMenu;
 
-  function dzZoneColor(type){return type==='slow'?0x36a8ff:type==='flash'?0xffe36e:0xb46bff;}
-  function dzZoneLabel(type){return type==='slow'?'SLOW ZONE':type==='flash'?'FLASH ZONE':'DECAY ZONE';}
+  function dzZoneColor(type){return type==='slow'?0x36a8ff:type==='flash'?0xffe36e:type==='decay'?0xb46bff:type==='speed'?0x56e39a:0x9a84ff;}
+  function dzZoneLabel(type){return type==='slow'?'SLOW ZONE':type==='flash'?'FLASH ZONE':type==='decay'?'DECAY ZONE':type==='speed'?'SPEED ZONE':'JAMMER ZONE';}
   function removeDzZone(id){
     const idx=dzZones.findIndex(z=>z.id===id); if(idx>=0)dzZones.splice(idx,1);
     const g=dzZoneVisuals[id]; if(g){scene.remove(g);g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});delete dzZoneVisuals[id];}
@@ -4461,7 +4589,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   }
   function dzZonesSnapshot(){return dzZones.map(z=>({id:z.id,type:z.type,x:z.x,z:z.z,radius:z.radius,endsAt:z.endsAt}));}
   function dzZoneAt(x,z,type){return dzZones.find(q=>(!type||q.type===type)&&Math.hypot(x-q.x,z-q.z)<=q.radius);}
-  function getZoneSpeedMultiplier(x,z){return dzZoneAt(x,z,'slow') ? .35 : 1;}
+  function getZoneSpeedMultiplier(x,z){if(dzZoneAt(x,z,'slow'))return .35;if(dzZoneAt(x,z,'speed'))return 1.28;return 1;}
   function syncDzZones(list){
     if(!Array.isArray(list))return;
     const keep=new Set(list.map(z=>String(z.id)));
@@ -4937,7 +5065,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     if(!dz2PendingZoneWarning){dz2WarningEl.style.display='none';return;}
     const w=dz2PendingZoneWarning,remain=Math.max(0,(w.startAt-now)/1000),seconds=Math.ceil(remain);
     if(remain<=0){dz2WarningEl.style.display='none';return;}
-    const color=w.type==='slow'?'#5dbbff':w.type==='flash'?'#ffe17b':'#d09aff';
+    const color=w.type==='slow'?'#5dbbff':w.type==='flash'?'#ffe17b':w.type==='decay'?'#d09aff':w.type==='speed'?'#56e39a':'#a995ff';
     dz2WarningEl.style.color=color;dz2WarningEl.style.borderColor=color;dz2WarningEl.style.display='block';dz2WarningEl.classList.add('dz2-pulse');
     dz2WarningLabelEl.textContent=`⚠ ${dzZoneLabel(w.type)} SẮP XUẤT HIỆN`;
     dz2WarningCountEl.textContent=`${seconds}s`;
@@ -5201,7 +5329,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     const c=miniCtx,w=miniCanvas.width,h=miniCanvas.height,cx=w/2,cy=h/2,r=88,sc=r/(ARENA_HALF*1.08),map=(x,z)=>({x:cx+x*sc,y:cy+z*sc});
     if(dz2PendingZoneWarning){
       const a=map(dz2PendingZoneWarning.x,dz2PendingZoneWarning.z),color=dzZoneColor(dz2PendingZoneWarning.type),rad=dz2PendingZoneWarning.radius*sc;
-      c.save();c.setLineDash([5,4]);c.lineWidth=2.4;c.strokeStyle='#'+color.toString(16).padStart(6,'0');c.fillStyle='rgba(255,255,255,.035)';c.beginPath();c.arc(a.x,a.y,rad,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);c.fillStyle='#fff';c.font='bold 12px sans-serif';c.textAlign='center';c.fillText(dz2PendingZoneWarning.type==='slow'?'S':dz2PendingZoneWarning.type==='flash'?'F':'D',a.x,a.y+4);c.restore();
+      c.save();c.setLineDash([5,4]);c.lineWidth=2.4;c.strokeStyle='#'+color.toString(16).padStart(6,'0');c.fillStyle='rgba(255,255,255,.035)';c.beginPath();c.arc(a.x,a.y,rad,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);c.fillStyle='#fff';c.font='bold 12px sans-serif';c.textAlign='center';c.fillText(dz2PendingZoneWarning.type==='slow'?'S':dz2PendingZoneWarning.type==='flash'?'F':dz2PendingZoneWarning.type==='decay'?'D':dz2PendingZoneWarning.type==='speed'?'+':'J',a.x,a.y+4);c.restore();
     }
     if(dz2Bounty&&dz2NetNow()<dz2Bounty.expiresAt){
       const b=map(dz2Bounty.x,dz2Bounty.z);c.save();c.strokeStyle='rgba(255,194,93,.82)';c.fillStyle='rgba(255,190,70,.08)';c.lineWidth=2;c.setLineDash([3,4]);c.beginPath();c.arc(b.x,b.y,dz2Bounty.radius*sc,0,Math.PI*2);c.fill();c.stroke();c.setLineDash([]);c.fillStyle='#ffd477';c.font='bold 10px sans-serif';c.textAlign='center';c.fillText('B',b.x,b.y+3);c.restore();
@@ -5249,6 +5377,12 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     dz2UpdateFlares(netNow);dz2UpdateCraters(dt);dz2UpdateRockets(dt);dz2UpdateHUD(now);
   };
 
+  // Clear environment overlays when leaving a round; host event state is never carried into the next match.
+  const dz3OldResetRound=resetRound;
+  resetRound=function(){endBlackout(false);endEmp(false);dz3OldResetRound();};
+  const dz3OldCleanupWorld=cleanupDzWorldObjects;
+  cleanupDzWorldObjects=function(){endTacticalFog(false);endBlackout(false);endEmp(false);dz3OldCleanupWorld();};
+
   // Round/menu teardown resets visual pools, warning state, bounty and per-round stats.
   const dz2OldCleanupWorld=cleanupDzWorldObjects;
   cleanupDzWorldObjects=function(){dz2OldCleanupWorld();dz2ClearVisualPools();};
@@ -5269,6 +5403,99 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   try { renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25)); } catch(e) {}
   if(renderer.shadowMap){renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;}
   try { renderer.toneMappingExposure=1.08; } catch(e) {}
+  // Valorant-style minimap enemy intel: reveal only a last-seen position after direct LOS.
+  const DZ3_MINIMAP_VISION_RANGE=31;
+  const DZ3_MINIMAP_FOV_DOT=Math.cos(58*Math.PI/180);
+  const DZ3_LAST_SEEN_FADE_MS=520;
+  const dz3LastSeen=Array.from({length:8},()=>({x:0,z:0,yaw:0,at:0}));
+  let dz3MinimapRoundKey='';
+  const dz3MiniRay=new THREE.Raycaster();
+  const dz3MiniOrigin=new THREE.Vector3(),dz3MiniTarget=new THREE.Vector3(),dz3MiniDir=new THREE.Vector3();
+  function dz3MinimapLOS(fromX,fromY,fromZ,toX,toY,toZ){
+    const dx=toX-fromX,dy=toY-fromY,dz=toZ-fromZ,dist=Math.hypot(dx,dy,dz);
+    if(!Number.isFinite(dist)||dist<.25||dist>DZ3_MINIMAP_VISION_RANGE)return false;
+    dz3MiniOrigin.set(fromX,fromY,fromZ);dz3MiniTarget.set(toX,toY,toZ);dz3MiniDir.subVectors(dz3MiniTarget,dz3MiniOrigin).multiplyScalar(1/dist);
+    dz3MiniRay.set(dz3MiniOrigin,dz3MiniDir);dz3MiniRay.near=.12;dz3MiniRay.far=Math.max(.14,dist-.32);
+    if(dz3MiniRay.intersectObjects(bulletTargets,false).length)return false;
+    const lenSq=dist*dist;
+    for(const sc of smokeClouds){
+      if(!sc||sc.life<=0)continue;
+      const sx=sc.center.x-fromX,sy=sc.center.y-fromY,sz=sc.center.z-fromZ;
+      const t=Math.max(0,Math.min(1,(sx*dx+sy*dy+sz*dz)/lenSq));
+      const qx=fromX+dx*t,qy=fromY+dy*t,qz=fromZ+dz*t;
+      if(Math.hypot(qx-sc.center.x,qy-sc.center.y,qz-sc.center.z)<sc.radius)return false;
+    }
+    return true;
+  }
+  function dz3CanViewerSeeTarget(viewerSlot,targetSlot){
+    const viewer=state.slots[viewerSlot],target=state.slots[targetSlot];
+    if(!viewer||!target||!viewer.on||!viewer.alive||!target.on||!target.alive)return false;
+    const fx=Math.sin(finite(viewer.yaw)),fz=Math.cos(finite(viewer.yaw));
+    const dx=target.pos.x-viewer.pos.x,dz=target.pos.z-viewer.pos.z,groundDist=Math.hypot(dx,dz);
+    if(groundDist<.1||groundDist>DZ3_MINIMAP_VISION_RANGE)return false;
+    const facing=(fx*dx+fz*dz)/groundDist;if(facing<DZ3_MINIMAP_FOV_DOT)return false;
+    const fromY=viewerSlot===state.localSlot?state.pos.y:finite(viewer.pos.y,0)+1.52;
+    const toY=finite(target.pos.y,0)+1.42;
+    return dz3MinimapLOS(viewer.pos.x,fromY,viewer.pos.z,target.pos.x,toY,target.pos.z);
+  }
+  const dz3OldDrawMinimap=drawMinimap;
+  drawMinimap=function(){
+    dz3OldDrawMinimap();
+    if(!state.playing||!state.roundActive)return;
+    const c=miniCtx,w=miniCanvas.width,h=miniCanvas.height,cx=w/2,cy=h/2,r=88,sc=r/(ARENA_HALF*1.08),now=performance.now();
+    const roundKey=String(state.matchId)+':'+String(state.roundId);
+    if(roundKey!==dz3MinimapRoundKey){dz3MinimapRoundKey=roundKey;for(const v of dz3LastSeen)v.at=0;}
+    const map=(x,z)=>({x:cx+x*sc,y:cy+z*sc});
+    const empActive=dz3EmpEndsAt>dz2NetNow();
+    const jammerActive=!!dzZoneAt(state.pos.x,state.pos.z,'jammer');
+    const jammed=empActive||jammerActive;
+    // Enemy dots are not sourced from a global radar: only a local/team viewer with cone + ray LOS can refresh them.
+    for(let targetSlot=0;targetSlot<8;targetSlot++){
+      const target=state.slots[targetSlot];
+      if(!target||!target.on||!target.alive||!inMode(targetSlot)||targetSlot===state.localSlot)continue;
+      if(state.gameMode!=='ffa'&&isAlly(targetSlot,state.localSlot))continue;
+      let visible=false;
+      if(!jammed){
+        for(let viewerSlot=0;viewerSlot<8;viewerSlot++){
+          const viewer=state.slots[viewerSlot];
+          if(!viewer||!viewer.on||!viewer.alive||!inMode(viewerSlot))continue;
+          if(state.gameMode==='ffa'){if(viewerSlot!==state.localSlot)continue;}
+          else if(viewerSlot!==state.localSlot&&!isAlly(viewerSlot,state.localSlot))continue;
+          if(dz3CanViewerSeeTarget(viewerSlot,targetSlot)){visible=true;break;}
+        }
+      }
+      const cache=dz3LastSeen[targetSlot];
+      if(visible){cache.x=target.pos.x;cache.z=target.pos.z;cache.yaw=target.yaw;cache.at=now;}
+      const age=now-cache.at;
+      if(age<0||age>DZ3_LAST_SEEN_FADE_MS)continue;
+      const p=map(cache.x,cache.z),alpha=visible?1:Math.max(0,1-age/DZ3_LAST_SEEN_FADE_MS);
+      c.save();c.globalAlpha=alpha;c.translate(p.x,p.y);c.rotate(Math.PI-finite(cache.yaw));
+      c.fillStyle=state.gameMode==='ffa'?'#ff6272':'#ff6272';c.strokeStyle='rgba(30,4,8,.9)';c.lineWidth=1.2;
+      c.beginPath();c.moveTo(0,-6.5);c.lineTo(4.8,5.5);c.lineTo(0,2.8);c.lineTo(-4.8,5.5);c.closePath();c.fill();c.stroke();c.restore();
+    }
+    if(jammed){
+      c.save();c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.clip();
+      for(let i=0;i<9;i++){
+        const y=(i*19+(Math.floor(now/95)%19))%(r*2)+cy-r;
+        c.fillStyle=i%2?'rgba(166,146,255,.12)':'rgba(92,218,255,.09)';c.fillRect(cx-r,y,r*2,1.5);
+      }
+      c.fillStyle='rgba(12,10,35,.32)';c.fillRect(cx-r,cy+r-18,r*2,18);
+      c.fillStyle='#c9bcff';c.font='bold 9px Arial';c.textAlign='center';c.fillText(empActive?'EMP · NHIỄU RADAR':'JAMMED · NHIỄU KHU VỰC',cx,cy+r-6);
+      c.restore();
+    }
+    for(let i=0;i<8;i++)if(!state.slots[i]||!state.slots[i].on||!state.slots[i].alive)dz3LastSeen[i].at=0;
+  };
+
+  // EMP/Jammer suppresses radar and coarse bounty HUD while preserving core health/ammo/round UI.
+  function dz3IsJammed(){return dz3EmpEndsAt>dz2NetNow()||!!dzZoneAt(state.pos.x,state.pos.z,'jammer');}
+  const dz3OldUpdateRadarHUD=dz2UpdateHUD;
+  dz2UpdateHUD=function(now){dz3OldUpdateRadarHUD(now);if(dz3IsJammed()){dz2RadarEl.style.display='none';dz2BountyEl.style.display='none';}};
+  const dz3OldShowRadar=dz2ShowRadar;
+  dz2ShowRadar=function(angle,level,type){if(dz3IsJammed())return;return dz3OldShowRadar(angle,level,type);};
+
+  // Event timer displays use host-time timestamps; UI remains above blackout and independent of WebGL fog.
+  if(state.dynamicEvent&&state.dynamicEvent.type==='blackout')dz3BlackoutEl.style.display='block';
+  if(state.dynamicEvent&&state.dynamicEvent.type==='emp')dz3EmpEl.style.display='block';
   showToast(`DUEL ZONE ${DZ_PATCH_VERSION} đã nạp`,1600);
 
   requestAnimationFrame(animate);
