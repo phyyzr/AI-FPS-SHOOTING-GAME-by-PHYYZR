@@ -1021,6 +1021,10 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   const walkablePlatforms = [];
   const elevatedDecks = [];
   const spawnCoverMap = [];
+  // Ground queries are height-aware: a roof must never become the floor for a player below it.
+  const DZ_MAX_STEP_UP = 0.52;
+  const DZ_COLLISION_MARGIN = 0.025;
+  const DZ_FLOOR_EPSILON = 0.035;
 
   function addBox(x, y, z, w, h, d, mat, cast = true) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -1162,6 +1166,8 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
 
   // Raised decks and ramps: one shared geometry/material pattern per ramp, no new barrel IDs.
   const rampMat = new THREE.MeshStandardMaterial({color:0x68727c,roughness:.78,metalness:.24,side:THREE.DoubleSide});
+  const rampTreadMat = new THREE.LineBasicMaterial({color:0x3b464f,transparent:true,opacity:.78});
+  const roofRailMat = new THREE.MeshStandardMaterial({color:0x56616a,roughness:.62,metalness:.42});
   const walkableRamps = [];
   function addDzRamp(wx,wz,d) {
     const halfW=1.22, zLow=wz+d*8.35, zHigh=wz+d*4.72, lowY=.04, highY=3.70;
@@ -1172,25 +1178,46 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     ],3));
     geo.setIndex([0,1,2,0,2,3]);geo.computeVertexNormals();
     const mesh=new THREE.Mesh(geo,rampMat);mesh.castShadow=false;mesh.receiveShadow=true;scene.add(mesh);bulletTargets.push(mesh);
-    walkableRamps.push({x:wx,halfW,zLow,zHigh,d,lowY,highY});
+    // Eight anti-slip tread marks make the continuous ramp read visually as stairs.
+    const treadPts=[];
+    for(let i=1;i<=8;i++){
+      const t=i/9, y=lowY+(highY-lowY)*t+.018, z=zLow+(zHigh-zLow)*t;
+      treadPts.push(wx-halfW+.05,y,z, wx+halfW-.05,y,z);
+    }
+    const treadGeo=new THREE.BufferGeometry();treadGeo.setAttribute('position',new THREE.Float32BufferAttribute(treadPts,3));
+    const treadMesh=new THREE.LineSegments(treadGeo,rampTreadMat);scene.add(treadMesh);
+    walkableRamps.push({x:wx,halfW,zLow,zHigh,d,lowY,highY,minY:lowY,maxY:highY,mesh,treadMesh});
   }
   for (const d of [1,-1]) {
     for (const [cx,cz] of [[-25,13],[24,19]]) {
       const wx=cx*d,wz=cz*d;
       elevatedDecks.push({x:wx,z:wz,w:8.6,d:8.6,topY:3.7});
-      // Start the deck surface at the outer lip of the existing roof collider.
-      walkablePlatforms.push({minX:wx-4.05,maxX:wx+4.05,minZ:d>0?wz-4.05:wz-4.72,maxZ:d>0?wz+4.72:wz+4.05,topY:3.7});
+      // Roof surface is only eligible when the actor is already near roof height.
+      // This prevents a player walking inside the house from being snapped through the ceiling.
+      walkablePlatforms.push({minX:wx-4.05,maxX:wx+4.05,minZ:d>0?wz-4.05:wz-4.72,maxZ:d>0?wz+4.72:wz+4.05,topY:3.7,kind:'roof'});
       addDzRamp(wx,wz,d);
+      // Low three-sided roof guardrail. The side facing the ramp remains open.
+      // Height stays below normal eye level so it protects from falling without blocking aimed shots.
+      addBox(wx-4.12,4.08,wz,.14,.72,6.85,roofRailMat,true);
+      addBox(wx+4.12,4.08,wz,.14,.72,6.85,roofRailMat,true);
+      addBox(wx,4.08,wz-d*4.12,7.95,.72,.14,roofRailMat,true);
     }
   }
-  function getWalkableGroundHeight(x,z) {
+  function getWalkableGroundHeight(x,z,referenceFloor=0,maxStepUp=DZ_MAX_STEP_UP) {
+    // Only surfaces below the actor's feet (plus a small step-up allowance) can support it.
+    // In particular, an overhead roof at y=3.7 is invisible to a player inside at floor y=0.
+    const ref=Math.max(0,finite(referenceFloor,0));
+    const ceiling=ref+Math.max(0,finite(maxStepUp,DZ_MAX_STEP_UP))+DZ_FLOOR_EPSILON;
     let floor=0;
-    for(const p of walkablePlatforms) if(x>=p.minX&&x<=p.maxX&&z>=p.minZ&&z<=p.maxZ&&p.topY>floor) floor=p.topY;
+    for(const p of walkablePlatforms){
+      if(x>=p.minX&&x<=p.maxX&&z>=p.minZ&&z<=p.maxZ&&p.topY<=ceiling&&p.topY>floor) floor=p.topY;
+    }
     for(const r of walkableRamps){
       if(Math.abs(x-r.x)>r.halfW||r.d*(z-(r.zLow-r.d*8.35))<4.72||r.d*(z-(r.zLow-r.d*8.35))>8.35)continue;
       const along=r.d*(z-(r.zLow-r.d*8.35));
       const t=Math.max(0,Math.min(1,(8.35-along)/(8.35-4.72)));
-      floor=Math.max(floor,r.lowY+(r.highY-r.lowY)*t);
+      const rampY=r.lowY+(r.highY-r.lowY)*t;
+      if(rampY<=ceiling&&rampY>floor)floor=rampY;
     }
     return floor;
   }
@@ -1505,8 +1532,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     if (!b || !b.active) return;
     b.active = false;
     scene.remove(b.mesh);
-    const ci = colliders.findIndex(c => c.barrelId === b.id);
-    if (ci >= 0) colliders.splice(ci, 1);
+    for(let ci=colliders.length-1;ci>=0;ci--)if(colliders[ci].barrelId===b.id)colliders.splice(ci,1);
     const bi = bulletTargets.indexOf(b.mesh);
     if (bi >= 0) bulletTargets.splice(bi, 1);
 
@@ -1565,12 +1591,13 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   // COLLISION & LOS
   // =========================================================================
   function collidesAt(pos, radius = 0.42, height = 1.65) {
-    const minY = pos.y - height;
-    const maxY = pos.y + 0.12;
-    for (const c of colliders) {
-      if (pos.x + radius > c.minX && pos.x - radius < c.maxX && pos.z + radius > c.minZ && pos.z - radius < c.maxZ && maxY > c.minY && minY < c.maxY) {
-        return true;
-      }
+    // pos.y is actor eye/top reference; height extends downward to the feet.
+    const bodyMinY=pos.y-height+DZ_FLOOR_EPSILON;
+    const bodyMaxY=pos.y+0.06;
+    const pad=DZ_COLLISION_MARGIN;
+    for(const c of colliders){
+      const minX=c.minX+pad, maxX=c.maxX-pad, minZ=c.minZ+pad, maxZ=c.maxZ-pad;
+      if(pos.x+radius>minX&&pos.x-radius<maxX&&pos.z+radius>minZ&&pos.z-radius<maxZ&&bodyMaxY>c.minY+DZ_FLOOR_EPSILON&&bodyMinY<c.maxY-DZ_FLOOR_EPSILON)return true;
     }
     return false;
   }
@@ -1970,15 +1997,34 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         if (moveDir.lengthSq() > 0.1) moveDir.normalize();
       }
 
-      const nextPos = b.pos.clone().addScaledVector(moveDir, speed * dt);
-      if (!collidesAt(new THREE.Vector3(nextPos.x, 1.6, nextPos.z), 0.48, 1.6)) {
-        b.pos.copy(nextPos);
-        b.walkPhase += dt * speed * 2.4;
-      } else {
-        b.aiStrafe *= -1;
-        for (const k of ['x','z']) { const p = b.pos.clone(); p[k] += moveDir[k]*speed*dt; if (!collidesAt(new THREE.Vector3(p.x,1.6,p.z),.48,1.6)) b.pos.copy(p); }
+      if(moveDir.lengthSq()>1)moveDir.normalize();
+      // Smoothly settle bots after walking off a high surface; bots use floor-height state, not eye-height state.
+      if(Number.isFinite(b.aiFallTarget)){
+        b.aiFallVel=finite(b.aiFallVel,0)-16*dt;
+        b.pos.y=Math.max(b.aiFallTarget,finite(b.pos.y,0)+b.aiFallVel*dt);
+        if(b.pos.y<=b.aiFallTarget+.01){b.pos.y=b.aiFallTarget;b.aiFallTarget=null;b.aiFallVel=0;}
       }
-      if (state.netMode === 'multi' && performance.now() - (b.sent||0) > 60) { b.sent = performance.now(); broadcastNet({ type:'state', slot:i, x:b.pos.x, z:b.pos.z, yaw:b.yaw, crouch:b.crouching, moving:true, alive:b.alive }); }
+      const botMoveAxis=(axis,amount)=>{
+        if(Math.abs(amount)<1e-6)return true;
+        const candidate=b.pos.clone();candidate[axis]+=amount;
+        const currentFloor=Math.max(0,finite(b.pos.y,0));
+        const nextFloor=getWalkableGroundHeight(candidate.x,candidate.z,currentFloor,DZ_MAX_STEP_UP);
+        if(nextFloor-currentFloor>DZ_MAX_STEP_UP+DZ_FLOOR_EPSILON)return false;
+        const stepDown=currentFloor-nextFloor;
+        // Test at current height when stepping off a ledge; the bot then falls under gravity.
+        const testFloor=stepDown>DZ_MAX_STEP_UP?currentFloor:nextFloor;
+        if(collidesAt(new THREE.Vector3(candidate.x,testFloor+1.6,candidate.z),.48,1.6))return false;
+        b.pos.x=candidate.x;b.pos.z=candidate.z;
+        if(stepDown>DZ_MAX_STEP_UP){
+          if(!Number.isFinite(b.aiFallTarget)||nextFloor<b.aiFallTarget)b.aiFallTarget=nextFloor;
+        }else{b.pos.y=nextFloor;b.aiFallTarget=null;b.aiFallVel=0;}
+        return true;
+      };
+      const movedX=botMoveAxis('x',moveDir.x*speed*dt);
+      const movedZ=botMoveAxis('z',moveDir.z*speed*dt);
+      if(movedX||movedZ)b.walkPhase+=dt*speed*2.4;
+      if(!movedX&&!movedZ)b.aiStrafe*=-1;
+      if (state.netMode === 'multi' && performance.now() - (b.sent||0) > 60) { b.sent = performance.now(); broadcastNet({ type:'state', slot:i, x:b.pos.x, y:Math.max(0,Math.min(3.75,finite(b.pos.y,0))), z:b.pos.z, yaw:b.yaw, crouch:b.crouching, moving:movedX||movedZ, alive:b.alive }); }
 
       b.pos.x = Math.max(-ARENA_HALF + 1.5, Math.min(ARENA_HALF - 1.5, b.pos.x));
       b.pos.z = Math.max(-ARENA_HALF + 1.5, Math.min(ARENA_HALF - 1.5, b.pos.z));
@@ -2165,6 +2211,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       const normalized = {
         type:'state', slot:ownedSlot,
         x:finite(data.x, state.slots[ownedSlot].pos.x),
+        y:Math.max(0,Math.min(3.75,finite(data.y,state.slots[ownedSlot].pos.y))),
         z:finite(data.z, state.slots[ownedSlot].pos.z),
         yaw:finite(data.yaw, state.slots[ownedSlot].yaw),
         crouch:!!data.crouch, moving:!!data.moving, alive:state.slots[ownedSlot].alive
@@ -3339,7 +3386,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     barrels.forEach(b=>{
       if(!b.active){b.active=true;scene.add(b.mesh);}
       // Khôi phục collider của thùng sau khi round trước đã kích hoạt/nổ.
-      const ci=colliders.findIndex(c=>c.barrelId===b.id);if(ci>=0)colliders.splice(ci,1);
+      for(let ci=colliders.length-1;ci>=0;ci--)if(colliders[ci].barrelId===b.id)colliders.splice(ci,1);
       colliders.push({minX:b.x-.45,maxX:b.x+.45,minY:0,maxY:1.25,minZ:b.z-.45,maxZ:b.z+.45,mesh:b.mesh,barrelId:b.id});
       if(!bulletTargets.includes(b.mesh))bulletTargets.push(b.mesh);
     });
@@ -3510,10 +3557,18 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       menuAng+=dt*.25; camera.position.set(Math.sin(menuAng)*18,12,Math.cos(menuAng)*18);camera.lookAt(0,1.5,0);updateSpectatorLabel();return;
     }
     const t=state.slots[state.spectatorTarget], yaw=t.yaw;
-    // Camera đứng sau vai mục tiêu, không cho góc nhìn xuyên ra ngoài luật Team/FFA.
-    const desired=new THREE.Vector3(t.pos.x+Math.sin(yaw)*4.2, t.crouching?2.2:2.75, t.pos.z+Math.cos(yaw)*4.2);
-    camera.position.lerp(desired,Math.min(1,dt*7));
-    camera.rotation.set(-.10,yaw,0,'YXZ');
+    const targetFloor=Math.max(0,finite(t.pos.y,0));
+    const focus=new THREE.Vector3(t.pos.x,targetFloor+(t.crouching?1.0:1.55),t.pos.z);
+    const desired=new THREE.Vector3(t.pos.x+Math.sin(yaw)*4.2,focus.y+1.15,t.pos.z+Math.cos(yaw)*4.2);
+    // Clamp the chase camera before the first level/roof/wall hit so spectating cannot clip through geometry.
+    const offset=desired.clone().sub(focus), desiredDist=offset.length();
+    if(desiredDist>.01){
+      const dir=offset.multiplyScalar(1/desiredDist);
+      const hits=new THREE.Raycaster(focus,dir,.12,desiredDist).intersectObjects(bulletTargets,false);
+      if(hits.length)desired.copy(focus).addScaledVector(dir,Math.max(.45,hits[0].distance-.28));
+    }
+    camera.position.lerp(desired,Math.min(1,dt*9));
+    camera.lookAt(focus);
     updateSpectatorLabel();
   }
 
@@ -3914,7 +3969,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   resetRound=function(){
     clearTimeout(state.autoReloadTimer);state.autoReloadTimer=null;
     dzV61OldResetRound();
-    state.weaponIdx=0;state.reloading=false;state.reloadTimer=0;state.floorY=getWalkableGroundHeight(state.pos.x,state.pos.z);
+    state.weaponIdx=0;state.reloading=false;state.reloadTimer=0;state.floorY=getWalkableGroundHeight(state.pos.x,state.pos.z,0,DZ_MAX_STEP_UP);
     state.pos.y=(state.crouching?CROUCH_EYE_HEIGHT:PLAYER_EYE_HEIGHT)+state.floorY;
     state.ammo=WEAPONS.map(w=>w.magSize);state.reserve=WEAPONS.map(w=>w.reserve);
     state.medkitCharges=1;state.medkitUseStartedAt=0;state.medkitUseFinishAt=0;state.medkitCancelPending=false;state.medkitRequestPending=false;
@@ -4092,9 +4147,13 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         state.vel.y -= 16.5 * dt;
 
         const tryMoveAxis = (axis, amount) => {
+          if(Math.abs(amount)<1e-7)return true;
           const candidate=state.pos.clone();candidate[axis]+=amount;
-          const candidateFloor=getWalkableGroundHeight(candidate.x,candidate.z);
-          const followSurface=state.onGround&&Math.abs(candidateFloor-state.floorY)<=.55;
+          const candidateFloor=getWalkableGroundHeight(candidate.x,candidate.z,state.floorY,DZ_MAX_STEP_UP);
+          const floorDelta=candidateFloor-state.floorY;
+          // Never step upward through a roof/ceiling. Small continuous ramp changes are followed smoothly.
+          if(floorDelta>DZ_MAX_STEP_UP+DZ_FLOOR_EPSILON)return false;
+          const followSurface=state.onGround&&Math.abs(floorDelta)<=DZ_MAX_STEP_UP+DZ_FLOOR_EPSILON;
           if(followSurface)candidate.y=targetEye+candidateFloor;
           if(!collidesAt(candidate,.42,targetEye)){
             state.pos[axis]=candidate[axis];
@@ -4106,7 +4165,10 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         if(!tryMoveAxis('x',state.vel.x*dt))state.vel.x=0;
         if(!tryMoveAxis('z',state.vel.z*dt))state.vel.z=0;
         state.pos.y += state.vel.y * dt;
-        const floorNow=getWalkableGroundHeight(state.pos.x,state.pos.z);
+        // While airborne, query against the current feet height: this allows landing on a roof from above,
+        // but prevents a player below the roof from selecting that roof as its ground.
+        const feetNow=Math.max(0,state.pos.y-targetEye);
+        const floorNow=getWalkableGroundHeight(state.pos.x,state.pos.z,feetNow,DZ_MAX_STEP_UP);
         const floorEye=targetEye+floorNow;
         if(state.pos.y<=floorEye){state.pos.y=floorEye;state.floorY=floorNow;state.vel.y=0;state.onGround=true;}
         else state.onGround=false;
