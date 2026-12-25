@@ -430,6 +430,32 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
 .stat-label{letter-spacing:1.35px}.hp-bar-wrap{height:5px;border-radius:8px}.ammo-box{min-width:172px}
 .ch-line{box-shadow:0 0 3px rgba(0,0,0,.95),0 0 7px rgba(0,255,178,.18)}
 @media(max-width:700px){.hud-bottom-left{left:8px;bottom:8px;padding:8px 10px;gap:8px}.hud-bottom-right{right:8px;bottom:8px;gap:5px}.util-slot,.wep-slot{font-size:9px;padding:5px 6px}.ammo-box{min-width:130px;padding:7px 10px}.ammo-num{font-size:25px}.stat-val{font-size:26px}.hud-top{top:8px}}
+
+/* DUEL ZONE v7.0 — Tactile HUD, Dash Bar, Loadout, Map/Quality & Team/FFA Scoreboard */
+#v7-dash-wrap{position:absolute;left:16px;bottom:102px;width:168px;background:rgba(8,13,20,.68);border:1px solid rgba(24,224,183,.32);border-radius:8px;padding:5px 9px;backdrop-filter:blur(10px);pointer-events:none}
+#v7-dash-head{display:flex;justify-content:space-between;font-size:10px;font-weight:800;letter-spacing:.8px;color:#b8ffea;margin-bottom:4px}
+#v7-dash-track{height:5px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden}
+#v7-dash-fill{height:100%;width:100%;background:linear-gradient(90deg,#18e0b7,#38bdf8);transition:width .06s linear}
+#v7-door-prompt{position:fixed;left:50%;top:64%;transform:translateX(-50%);z-index:29;display:none;padding:6px 14px;border-radius:7px;background:rgba(8,14,22,.88);border:1px solid rgba(56,189,248,.65);color:#bae6fd;font-size:12px;font-weight:800;letter-spacing:.7px;pointer-events:none}
+#v7-overtime-badge{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:30;display:none;padding:3px 12px;border-radius:99px;background:linear-gradient(90deg,rgba(245,197,66,.26),rgba(255,70,85,.28));border:1px solid #f5c542;color:#ffe27a;font-size:11px;font-weight:900;letter-spacing:1.4px;text-shadow:0 1px 6px #000;pointer-events:none}
+#v7-loadout-bar{position:fixed;left:50%;bottom:136px;transform:translateX(-50%);z-index:31;display:none;gap:6px;align-items:center;background:rgba(8,13,20,.88);border:1px solid rgba(245,197,66,.45);border-radius:9px;padding:6px 10px;backdrop-filter:blur(10px);pointer-events:auto}
+.v7-lo-btn{cursor:pointer;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#e2e8f0;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:800;letter-spacing:.4px}
+.v7-lo-btn:hover,.v7-lo-btn.active{background:rgba(24,224,183,.22);border-color:#18e0b7;color:#fff}
+.v7-menu-bar{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px;align-items:center}
+.v7-menu-bar label{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;color:#c9d4e2;flex:1;min-width:200px;white-space:nowrap}
+.v7-menu-bar select{padding:6px 9px;font-size:12px}
+#fps-indicator{color:#93a1b5;font-variant-numeric:tabular-nums;font-size:11px;font-weight:700}
+.sb-wrap{display:flex;flex-direction:column;gap:8px;max-width:min(560px,94vw);margin:8px auto}
+.sb-head{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;border-radius:6px 6px 0 0;font-size:12px;font-weight:900;letter-spacing:1px}
+.sb-head.blue{background:rgba(24,224,183,.22);border:1px solid rgba(24,224,183,.45);color:#7efce0}
+.sb-head.red{background:rgba(255,70,85,.22);border:1px solid rgba(255,70,85,.45);color:#ff9ba4}
+.sb-head.ffa{background:rgba(245,197,66,.20);border:1px solid rgba(245,197,66,.45);color:#ffe27a}
+.sb{margin:0;width:100%}
+.sb th{font-size:11px;color:#93a1b5;text-transform:uppercase;border-bottom:1px solid rgba(255,255,255,.12)}
+.kf-item{display:flex;align-items:center;gap:6px}
+.kf-wep{background:rgba(255,255,255,.11);border-radius:3px;padding:1px 5px;font-size:10px;color:#ffe27a}
+#hitmarker.kill::before,#hitmarker.kill::after{background:#f5c542;width:26px;height:3px;box-shadow:0 0 12px rgba(245,197,66,.95)}
+@media(max-width:700px){#v7-dash-wrap{left:8px;bottom:84px;width:136px;padding:4px 7px}#v7-loadout-bar{bottom:154px;flex-wrap:wrap;justify-content:center}}
 </style>
 </head>
 <body>
@@ -481,13 +507,27 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   <div class="hud-top-right">
     <div class="hud-pill">
       <span id="mode-indicator">TEAM 2V2</span>
+      <span id="fps-indicator">60 FPS</span>
       <span id="ping-indicator" style="color:var(--teal);display:none;">-- ms</span>
+      <button class="hud-btn" id="btn-quality-hud" type="button" title="Chất lượng đồ họa">GFX: MED</button>
       <button class="hud-btn" id="btn-mute" type="button">🔊</button>
       <button class="hud-btn" id="btn-exit-match" type="button">MENU</button>
     </div>
     <div id="killfeed"></div>
   </div>
 
+  <div id="v7-overtime-badge">⚡ SUDDEN DEATH • OVERTIME</div>
+  <div id="v7-door-prompt">[E] ĐÓNG / MỞ CỬA CHẮN</div>
+  <div id="v7-loadout-bar">
+    <span style="font-size:10px;font-weight:900;color:#ffe27a;letter-spacing:.8px;">[B] LOADOUT:</span>
+    <button class="v7-lo-btn active" data-lo="assault" type="button">1·ASSAULT</button>
+    <button class="v7-lo-btn" data-lo="sniper" type="button">2·SNIPER</button>
+    <button class="v7-lo-btn" data-lo="breacher" type="button">3·BREACHER</button>
+  </div>
+  <div id="v7-dash-wrap">
+    <div id="v7-dash-head"><span>[V] SLIDE / DASH</span><span id="v7-dash-text">SẴN SÀNG</span></div>
+    <div id="v7-dash-track"><div id="v7-dash-fill"></div></div>
+  </div>
   <div class="hud-bottom-left">
     <div class="stat-block">
       <span class="stat-label">MÁU (HP)</span>
@@ -569,7 +609,23 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     </div>
 
     <div class="lobby-slots" id="lobby-slots" style="margin-bottom:12px"></div>
-    <label id="dz-fill-bots-row" style="display:flex;align-items:center;gap:8px;margin:0 0 12px;color:#c9d4e2;font-size:12px;font-weight:700"><input id="dz-fill-bots" type="checkbox" checked style="accent-color:#18e0b7;width:16px;height:16px"> Tự điền Bot vào slot trống khi bắt đầu</label>
+    <label id="dz-fill-bots-row" style="display:flex;align-items:center;gap:8px;margin:0 0 10px;color:#c9d4e2;font-size:12px;font-weight:700"><input id="dz-fill-bots" type="checkbox" checked style="accent-color:#18e0b7;width:16px;height:16px"> Tự điền Bot vào slot trống khi bắt đầu</label>
+    <div class="v7-menu-bar">
+      <label id="v7-map-row">🗺️ Map:
+        <select id="v7-map-select">
+          <option value="cargo" selected>Cargo Yard (Chiều Vàng)</option>
+          <option value="cyber">Cyber Dock (Hoàng Hôn Neon)</option>
+          <option value="dust">Dust Arena (Sa Mạc Nhịp Nhanh)</option>
+        </select>
+      </label>
+      <label>⚙️ Đồ họa:
+        <select id="v7-quality-select">
+          <option value="low">Thấp (Tối ưu FPS)</option>
+          <option value="medium" selected>Trung bình (Cân bằng)</option>
+          <option value="high">Cao (Bóng mềm + Bloom)</option>
+        </select>
+      </label>
+    </div>
     <div class="menu-grid">
       <div class="mode-box">
         <h3>🌐 Online 4 Người (Gửi Link)</h3>
@@ -671,8 +727,76 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   // =========================================================================
   // CONFIG & WEAPONS
   // =========================================================================
-  const TARGET_ROUNDS = 5;
-  const ROUND_DURATION = 150; // 2 phút 30 giây, có thể chỉnh tại đây.
+  // =========================================================================
+  // CENTRALIZED BALANCE CONSTANTS (DUEL ZONE v7.0 — Dễ tinh chỉnh)
+  // =========================================================================
+  const BALANCE = {
+    TARGET_ROUNDS: 5,
+    OVERTIME_TIE_SCORE: 4,          // Hòa 4-4 ở Team mode kích hoạt Overtime / Sudden Death
+    ROUND_DURATION: 150,            // 2 phút 30 giây
+    OVERTIME_HAZARD_AFTER_S: 55,    // Overtime siết vòng độc sau 55s để chống camp
+    // Movement & Tactical Slide/Dash
+    MOVE_SPEED_RUN: 6.5,
+    MOVE_SPEED_ADS: 4.2,
+    MOVE_SPEED_WALK: 3.6,
+    MOVE_SPEED_CROUCH: 3.2,
+    SLIDE_SPEED: 11.4,              // Tốc độ lướt slide/dash
+    SLIDE_DURATION: 0.42,           // Thời gian slide (giây)
+    SLIDE_COOLDOWN: 3.4,            // Hồi chiêu slide/dash (giây)
+    AIR_SPREAD_MULT: 2.55,          // Phạt độ chính xác khi nhảy trên không
+    SLIDE_SPREAD_MULT: 1.45,        // Phạt nhẹ khi đang trượt
+    JUMP_PAD_VEL_Y: 11.8,           // Lực bật dọc của Jump Pad
+    JUMP_PAD_COOLDOWN: 2.4,         // Cooldown Jump Pad (giây)
+    // Interactive Map & Barrels
+    DOOR_COOLDOWN_MS: 3800,         // Cooldown đóng/mở cửa chắn sáng
+    BARREL_WARN_MS: 1400,           // Cảnh báo trước khi thùng nổ phát nổ (bắn phát 2 nổ ngay)
+    // FFA Contested Supply
+    FFA_AIRDROP_TIME_S: 25,         // Thính tranh chấp xuất hiện sớm ở 4P Solo
+    TEAM_AIRDROP_TIME_S: 45,
+    FFA_AIRDROP_AMMO: 2,            // Hot Weapon: Bazooka 2 viên + 25 giáp ở Solo 4P
+    // Loadout quick-switch window
+    LOADOUT_WINDOW_S: 10,
+    // Netcode & Lag Compensation
+    NET_STATE_INTERVAL_MS: 45,
+    HIT_LAG_TOLERANCE_M: 1.15,      // Dung sai vị trí lịch sử cho client ping 40-120ms
+    // Graphics quality budgets
+    QUALITY: {
+      low:    { pixelRatio: 1.0,  shadow: false, post: false, maxFx: 36,  maxImpact: 24, smokePuffs: 8,  boomSparks: 16 },
+      medium: { pixelRatio: 1.25, shadow: true,  post: true,  maxFx: 85,  maxImpact: 48, smokePuffs: 12, boomSparks: 32 },
+      high:   { pixelRatio: 1.5,  shadow: true,  post: true,  maxFx: 150, maxImpact: 80, smokePuffs: 16, boomSparks: 50 }
+    }
+  };
+
+  // Mẫu giật (Patterned Recoil) theo từng phát bắn liên thanh [pitch, yaw]
+  const RECOIL_PATTERNS = {
+    0: [ // AKM-Vandal: kéo dọc 4 viên đầu -> lệch phải -> quét trái (S-curve)
+      [0.014,  0.000], [0.017,  0.002], [0.019,  0.004], [0.018,  0.006],
+      [0.014,  0.010], [0.011,  0.012], [0.009,  0.006], [0.008, -0.006],
+      [0.008, -0.011], [0.009, -0.013], [0.007, -0.008], [0.007,  0.005]
+    ],
+    1: [[0.052, 0.004]], // AWP-Operator
+    2: [[0.010, 0.001], [0.011, -0.002], [0.012, 0.002], [0.011, -0.001]] // Ghost Tactical
+  };
+
+  // 1v1 đối xứng nhịp nhanh (gần trung tâm hơn, có cover ngay trước mặt)
+  const SPAWN_1V1 = [
+    { x: -3.2, z:  18.5, yaw: 0 }, { x: 3.2, z:  18.5, yaw: 0 }, { x: -8, z:  18.5, yaw: 0 }, { x: 8, z:  18.5, yaw: 0 },
+    { x:  3.2, z: -18.5, yaw: Math.PI }, { x: -3.2, z: -18.5, yaw: Math.PI }, { x: 8, z: -18.5, yaw: Math.PI }, { x: -8, z: -18.5, yaw: Math.PI }
+  ];
+  // 4P Solo (FFA): 8 điểm mở có >=2 góc thoát hiểm, host chọn 4 điểm xa nhau nhất chống spawn-kill
+  const SPAWN_FFA_CANDIDATES = [
+    { x: -27, z:  26, yaw: -0.25 * Math.PI },
+    { x:  27, z: -26, yaw:  0.75 * Math.PI },
+    { x:  27, z:  26, yaw:  0.25 * Math.PI },
+    { x: -27, z: -26, yaw: -0.75 * Math.PI },
+    { x: -28, z:   1, yaw: -0.50 * Math.PI },
+    { x:  28, z:  -1, yaw:  0.50 * Math.PI },
+    { x:   0, z:  28, yaw:  0.00 },
+    { x:   0, z: -28, yaw:  Math.PI }
+  ];
+
+  const TARGET_ROUNDS = BALANCE.TARGET_ROUNDS;
+  const ROUND_DURATION = BALANCE.ROUND_DURATION; // 2 phút 30 giây, có thể chỉnh trong BALANCE.
   const PLAYER_EYE_HEIGHT = 1.65;
   const CROUCH_EYE_HEIGHT = 1.05;
   const ARENA_HALF = 34;
@@ -872,10 +996,19 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     master.input = audioCtx.createGain(); master.input.connect(master); master.input.connect(delay); delay.connect(lp); lp.connect(fb); fb.connect(delay); fb.connect(master);
     return (master = master.input);
   }
-  function sfxGunshot(w, remote = false) {
-    const k = remote ? .35 : 1, big = w === 1 ? 1.7 : w === 2 ? .65 : 1;
-    playNoiseBurst(.04, 3500, .5*k, 'highpass'); playNoiseBurst(.22*big, 1300/big, .5*k*big);
-    playTone(150/big, 35, .14*big, 'sine', .5*k); playNoiseBurst(.6*big, 350, .14*k);
+  function sfxGunshot(w, remote = false, dist = 0) {
+    const big = w === 1 ? 1.7 : w === 2 ? .65 : 1;
+    if (!remote) {
+      playNoiseBurst(.04, 3500, .5, 'highpass'); playNoiseBurst(.22*big, 1300/big, .5*big);
+      playTone(150/big, 35, .14*big, 'sine', .5); playNoiseBurst(.6*big, 350, .14);
+      return;
+    }
+    const d = Math.max(0, Number.isFinite(dist) ? dist : 14);
+    const atten = Math.max(0.06, Math.min(0.85, 1 - d / 56));
+    const cutoff = d < 16 ? 2400 : d < 36 ? 1150 : 580;
+    if (d < 24) playNoiseBurst(.035, 3200, .38 * atten, 'highpass');
+    playNoiseBurst(.20 * big, cutoff / big, .44 * atten * big);
+    playTone(135 / big, 35, .14 * big, 'sine', .40 * atten);
   }
   function sfxHit(hs) { playNoiseBurst(.1, 600, .5); playTone(140, 60, .08, 'sine', .3); if (hs) { playTone(2100, 1900, .22, 'triangle', .28); playTone(3150, 2900, .18, 'sine', .14); } }
   function sfxImpact(type, k = .6) {
@@ -1420,22 +1553,36 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
 
   const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32,32,0,32,32,32); r.addColorStop(0,'#fff'); r.addColorStop(.4,'rgba(255,255,255,.6)'); r.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); })();
   const fx = [], boomLight = new THREE.PointLight(0xff8a33, 0, 30); scene.add(boomLight);
+  const sharedRingGeo = new THREE.RingGeometry(.8,1,32);
+  const sharedBurnGeo = new THREE.CircleGeometry(2.2,20);
+  const sharedImpactGeo = new THREE.BoxGeometry(0.065, 0.065, 0.065);
+  const sharedSmokeGeo = new THREE.IcosahedronGeometry(1, 1);
+  function getQualityBudget() { return BALANCE.QUALITY[state.gfxQuality || 'medium'] || BALANCE.QUALITY.medium; }
   function puff(pos, color, size, life, o = {}) {
+    const cap = getQualityBudget().maxFx;
+    if (fx.length >= cap) {
+      const oldest = fx.shift();
+      if (oldest) { scene.remove(oldest.m); if (oldest.m.material) oldest.m.material.dispose(); }
+    }
     const m = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTex, color, transparent:true, depthWrite:false, blending: o.normal ? THREE.NormalBlending : THREE.AdditiveBlending }));
     m.position.copy(pos); m.scale.setScalar(size); scene.add(m);
     fx.push({ m, life, max:life, size, grow:o.grow||0, vel:o.vel||new THREE.Vector3(), grav:o.grav||0 });
   }
   const rv = (a, up = 0) => new THREE.Vector3((Math.random()-.5)*a, Math.random()*up, (Math.random()-.5)*a);
   function boom(p) {
+    const qb = getQualityBudget();
+    const fireCount = Math.max(6, Math.round(qb.boomSparks * 0.35));
+    const sparkCount = qb.boomSparks;
+    const smokeCount = Math.max(5, Math.round(qb.boomSparks * 0.28));
     puff(p, 0xffffff, 7, .12);
-    for (let i=0;i<18;i++) puff(p.clone().add(rv(1.6,1)), i%2?0xff6a00:0xffc04d, 1.6, .35+Math.random()*.3, { grow:6, vel:rv(7,5) });
-    for (let i=0;i<60;i++) puff(p, 0xffd080, .18, .4+Math.random()*.6, { vel:rv(22,13), grav:18 });
-    for (let i=0;i<16;i++) puff(p.clone().add(rv(2,1)), 0x2b2723, 1.5, 1.6+Math.random(), { normal:true, grow:2.2, vel:rv(3,2.5) });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(.8,1,40), new THREE.MeshBasicMaterial({ color:0xffe2b0, transparent:true, side:THREE.DoubleSide, depthWrite:false }));
+    for (let i=0;i<fireCount;i++) puff(p.clone().add(rv(1.6,1)), i%2?0xff6a00:0xffc04d, 1.6, .35+Math.random()*.3, { grow:6, vel:rv(7,5) });
+    for (let i=0;i<sparkCount;i++) puff(p, 0xffd080, .18, .4+Math.random()*.6, { vel:rv(22,13), grav:18 });
+    for (let i=0;i<smokeCount;i++) puff(p.clone().add(rv(2,1)), 0x2b2723, 1.5, 1.6+Math.random(), { normal:true, grow:2.2, vel:rv(3,2.5) });
+    const ring = new THREE.Mesh(sharedRingGeo, new THREE.MeshBasicMaterial({ color:0xffe2b0, transparent:true, side:THREE.DoubleSide, depthWrite:false }));
     ring.rotation.x = -Math.PI/2; ring.position.set(p.x,.08,p.z); scene.add(ring);
     fx.push({ m:ring, life:.4, max:.4, size:1, grow:22, vel:new THREE.Vector3(), grav:0 });
-    post.uniforms.punch.value = Math.max(0, 1 - state.pos.distanceTo(p)/22); state.screenShake = Math.max(state.screenShake, post.uniforms.punch.value*.16);
-    const burn = new THREE.Mesh(new THREE.CircleGeometry(2.2,24), new THREE.MeshBasicMaterial({ map:glowTex, color:0x000000, transparent:true, depthWrite:false }));
+    post.uniforms.punch.value = Math.max(0, 1 - state.pos.distanceTo(p)/22); state.screenShake = Math.max(state.screenShake, post.uniforms.punch.value*.14);
+    const burn = new THREE.Mesh(sharedBurnGeo, new THREE.MeshBasicMaterial({ map:glowTex, color:0x000000, transparent:true, depthWrite:false }));
     burn.rotation.x = -Math.PI/2; burn.position.set(p.x,.03,p.z); scene.add(burn); fx.push({ m:burn, life:9, max:9, size:1, grow:0, vel:new THREE.Vector3(), grav:0 });
     boomLight.position.copy(p).y += 1; boomLight.intensity = 9;
   }
@@ -1457,11 +1604,14 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   }
 
   function spawnImpact(pt, color = 0xd9c2a3, count = 6, spread = 4.5) {
-    for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(0.065, 0.065, 0.065),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 })
-      );
+    const cap = getQualityBudget().maxImpact;
+    const n = Math.min(count, state.gfxQuality === 'low' ? 3 : count);
+    for (let i = 0; i < n; i++) {
+      if (particles.length >= cap) {
+        const old = particles.shift();
+        if (old) { scene.remove(old.mesh); if (old.mesh.material) old.mesh.material.dispose(); }
+      }
+      const m = new THREE.Mesh(sharedImpactGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 }));
       m.position.copy(pt);
       const vel = new THREE.Vector3((Math.random() - 0.5) * spread, Math.random() * 4.2 + 0.8, (Math.random() - 0.5) * spread);
       scene.add(m);
@@ -1507,10 +1657,12 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     const sGroup = new THREE.Group();
     sGroup.position.copy(center);
     const puffMat = new THREE.MeshStandardMaterial({ color: dense ? 0x626c73 : 0xcbd5e1, roughness: 1, metalness: 0, transparent: true, opacity: dense ? 0.82 : 0.72, depthWrite: false });
-    const count = dense ? 24 : 14;
+    const qbPuffs = getQualityBudget().smokePuffs;
+    const count = dense ? Math.round(qbPuffs * 1.4) : qbPuffs;
     for (let i = 0; i < count; i++) {
       const r = (dense ? 1.7 : 1.4) + Math.random() * (dense ? 1.45 : 1.1);
-      const puffMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), puffMat.clone());
+      const puffMesh = new THREE.Mesh(sharedSmokeGeo, puffMat.clone());
+      puffMesh.scale.setScalar(r);
       puffMesh.position.set((Math.random() - 0.5) * radius * 1.45, 0.8 + Math.random() * 2.8, (Math.random() - 0.5) * radius * 1.45);
       sGroup.add(puffMesh);
     }
@@ -1539,7 +1691,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       if (state.alive && myDist < 9.0) {
         state.screenShake = Math.min(0.16, state.screenShake + (1 - myDist / 9.0) * 0.14);
         const canHit = (g.ownerSlot === state.localSlot) || !isAlly(g.ownerSlot, state.localSlot);
-        if (canHit) {
+        if (canHit && !(state.netMode === 'multi' && !state.isHost)) {
           const dmg = explosionDamage(myDist, 9.0, 180);
           if (dmg > 4) { applyDamageToSlot(state.localSlot, dmg, false, 'LỰU ĐẠN', g.ownerSlot); broadcastNet({type:'hit',targetSlot:state.localSlot,dmg,wep:'LỰU ĐẠN',attackerSlot:g.ownerSlot}); }
         }
@@ -1613,7 +1765,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
           const dmg = explosionDamage(d, radius, maxDamage);
           if (dmg <= 0) continue;
           applyDamageToSlot(i, dmg, false, 'THÙNG NỔ', ownerSlot);
-          if (state.netMode === 'multi' && i !== state.localSlot) {
+          if (state.netMode === 'multi') {
             broadcastNet({ type:'hit', targetSlot:i, dmg, isHead:false, wep:'THÙNG NỔ', attackerSlot:ownerSlot });
           }
         }
@@ -1783,6 +1935,8 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     let spread = w.spreadBase + (moving ? w.spreadMove : 0) + state.recoilAccum * 0.018;
     if (state.ads) spread *= 0.28;
     if (state.crouching) spread *= 0.65;
+    if (!state.onGround) spread *= BALANCE.AIR_SPREAD_MULT;
+    if ((state.slideTimer || 0) > 0) spread *= BALANCE.SLIDE_SPREAD_MULT;
 
     const dir = new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, -1).normalize().applyEuler(camera.rotation);
     const origin = camera.position.clone();
@@ -1833,8 +1987,14 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     spawnTracer(muzzleW, endPt, w.isSniper ? 0xffffff : 0xffe49e);
     if (state.netMode === 'multi') broadcastNet({ type: 'shoot', shooter: state.localSlot, from: [muzzleW.x, muzzleW.y, muzzleW.z], to: [endPt.x, endPt.y, endPt.z], wep: state.weaponIdx });
 
-    state.pitch = Math.min(1.45, state.pitch + w.recoilPitch * (state.ads ? 0.65 : 1));
-    state.yaw += (Math.random() - 0.5) * w.recoilYaw;
+    const pat = RECOIL_PATTERNS[state.weaponIdx] || [[w.recoilPitch, 0]];
+    const stepIdx = Math.min(pat.length - 1, state.recoilShotIdx || 0);
+    const [pKick, yKick] = pat[stepIdx];
+    const adsScale = state.ads ? 0.65 : 1;
+    state.pitch = Math.min(1.45, state.pitch + pKick * adsScale);
+    state.yaw += (yKick + (Math.random() - 0.5) * w.recoilYaw * 0.35) * adsScale;
+    state.recoilShotIdx = (state.recoilShotIdx || 0) + 1;
+    state.recoilResetAt = performance.now() + 360;
     state.recoilAccum = Math.min(2.2, state.recoilAccum + (w.isSniper ? 0.8 : 0.35));
     updateHud();
     if (state.ammo[state.weaponIdx] === 0 && state.reserve[state.weaponIdx] > 0) {
@@ -1928,7 +2088,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
 
     // Clear active grenades, smoke, explosions
     grenades.forEach(g => scene.remove(g.mesh)); grenades.length = 0;
-    smokeClouds.forEach(sc => { scene.remove(sc.group); sc.group.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); }); smokeClouds.length = 0;
+    smokeClouds.forEach(sc => { scene.remove(sc.group); sc.group.children.forEach(m => { if (m.geometry !== sharedSmokeGeo) m.geometry.dispose(); m.material.dispose(); }); }); smokeClouds.length = 0;
     explosions.forEach(ex => { scene.remove(ex.mesh); scene.remove(ex.light); }); explosions.length = 0;
 
     const spawns = state.gameMode !== 'ffa' ? SPAWN_2V2 : shuffledSpawnPoints(SPAWN_FFA);
@@ -1984,9 +2144,25 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   const esc = t => String(t).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
   const pts = p => (p.k||0)*2 + (p.a||0) - (p.d||0)*.01;
   function board(mvp) {
-    const list = state.slots.filter((p,i) => p.on && inMode(i)).sort((a,b) => pts(b)-pts(a));
-    return (mvp && list.length ? `<h2 style="color:#f5c542;text-align:center">★ MVP: ${esc(list[0].name)} ★</h2>` : '') + '<table class="sb"><tr><th>Người chơi</th><th>K</th><th>D</th><th>A</th></tr>' +
-      list.map(p => `<tr class="${p.id===state.localSlot?'me':''}"><td style="color:${state.gameMode==='ffa'?SLOT_HEX[p.id]:p.team===state.slots[state.localSlot].team?'#18e0b7':'#ff4655'}">${esc(p.name)}</td><td>${p.k||0}</td><td>${p.d||0}</td><td>${p.a||0}</td></tr>`).join('') + '</table>';
+    const active = state.slots.filter((p,i) => p.on && inMode(i));
+    if (state.gameMode === 'ffa') {
+      const ranked = active.slice().sort((a,b) => ((state.playerWins[b.id]||0)-(state.playerWins[a.id]||0)) || (pts(b)-pts(a)));
+      return '<div class="sb-wrap">' +
+        (mvp && ranked.length ? `<h2 style="color:#f5c542;text-align:center">★ QUÁN QUÂN SOLO: ${esc(ranked[0].name)} ★</h2>` : '') +
+        '<div class="sb-head ffa"><span>SOLO 4P LEADERBOARD</span><span>MỤC TIÊU: ' + TARGET_ROUNDS + ' WINS</span></div>' +
+        '<table class="sb"><tr><th>#</th><th>Người chơi</th><th>Wins</th><th>K</th><th>D</th><th>DMG</th></tr>' +
+        ranked.map((p,idx) => `<tr class="${p.id===state.localSlot?'me':''}"><td>#${idx+1}</td><td style="color:${SLOT_HEX[p.id]};font-weight:800">${esc(p.name)}</td><td style="color:#ffe27a;font-weight:800">${state.playerWins[p.id]||0}</td><td>${p.k||0}</td><td>${p.d||0}</td><td>${Math.round(p.dmgDealt||0)}</td></tr>`).join('') +
+        '</table></div>';
+    }
+    const myTeam = state.slots[state.localSlot]?.team ?? 0;
+    const teamList = t => active.filter(p => p.team === t).sort((a,b) => pts(b)-pts(a));
+    const overall = active.slice().sort((a,b) => pts(b)-pts(a));
+    const renderRows = list => list.map(p => `<tr class="${p.id===state.localSlot?'me':''}"><td style="color:${p.team===myTeam?'#18e0b7':'#ff6470'};font-weight:800">${esc(p.name)}</td><td>${p.k||0}</td><td>${p.d||0}</td><td>${p.a||0}</td><td>${Math.round(p.dmgDealt||0)}</td></tr>`).join('');
+    return '<div class="sb-wrap">' +
+      (mvp && overall.length ? `<h2 style="color:#f5c542;text-align:center">★ MVP: ${esc(overall[0].name)} ★</h2>` : '') +
+      `<div><div class="sb-head blue"><span>TEAM XANH ${myTeam===0?'(BẠN)':''}</span><span>${state.teamWins[0]||0} ĐIỂM</span></div><table class="sb"><tr><th>Người chơi</th><th>K</th><th>D</th><th>A</th><th>DMG</th></tr>${renderRows(teamList(0))}</table></div>` +
+      `<div><div class="sb-head red"><span>TEAM ĐỎ ${myTeam===1?'(BẠN)':''}</span><span>${state.teamWins[1]||0} ĐIỂM</span></div><table class="sb"><tr><th>Người chơi</th><th>K</th><th>D</th><th>A</th><th>DMG</th></tr>${renderRows(teamList(1))}</table></div>` +
+      '</div>';
   }
   function startCountdown() {
     // Luồng Ready cũ đã bị vô hiệu hóa; round mới chỉ do host phát roundStart.
@@ -2510,7 +2686,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
 
   document.getElementById('btn-start-bot').addEventListener('click', () => {
     ensureAudio(); savePlayerName();
-    if (peer && state.netMode === 'multi') { if (!confirm('Rời phòng online để chơi với bot?')) return; destroyPeerSession(); document.getElementById('room-status').style.display = 'none'; state.slots.forEach((p,i) => { if (i !== state.localSlot) asBot(i, i%4 < 2); }); } state.netMode = 'bot'; state.isHost = true;
+    if (peer && state.netMode === 'multi') { destroyPeerSession(); document.getElementById('room-status').style.display = 'none'; state.slots.forEach((p,i) => { if (i !== state.localSlot) asBot(i, i%4 < 2); }); showToast('Đã rời phòng online, chuyển sang đấu Bot.'); } state.netMode = 'bot'; state.isHost = true;
     state.botDiff = document.getElementById('bot-diff').value;
     state.slots[state.localSlot].name = state.playerName;
     startNewMatch(false);
@@ -2602,7 +2778,24 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   }
   const comp = el('compass').getContext('2d');
   let lastYaw = 0, lastPitch = 0;
+  const JUMP_PAD = { VELOCITY: 9.6, RADIUS: 1.1, SPOTS: [[-13,0],[13,0]] };
+  const AUTO_FPS = { MIN: 38, WINDOW_S: 6 };
+  const padGeo = new THREE.CylinderGeometry(JUMP_PAD.RADIUS, JUMP_PAD.RADIUS, .08, 24), padMat = new THREE.MeshBasicMaterial({ color:0x35e0ff, transparent:true, opacity:.7 });
+  JUMP_PAD.SPOTS.forEach(([x,z]) => { const m = new THREE.Mesh(padGeo, padMat); m.position.set(x,.05,z); scene.add(m); });
+  let fpsTime = 0, fpsFrames = 0, fpsLast = performance.now();
+  function extraTick() {
+    const now = performance.now(), real = (now - fpsLast) / 1000; fpsLast = now;
+    if (!state.playing || document.hidden || real > .5) { fpsTime = fpsFrames = 0; return; }
+    if (state.alive && state.roundActive && state.onGround && (state.floorY || 0) < .2 && JUMP_PAD.SPOTS.some(([x,z]) => Math.hypot(state.pos.x-x, state.pos.z-z) < JUMP_PAD.RADIUS)) {
+      state.vel.y = JUMP_PAD.VELOCITY; state.onGround = false; playTone(260, 900, .22, 'sine', .2);
+    }
+    fpsTime += real; fpsFrames++;
+    if (fpsTime < AUTO_FPS.WINDOW_S) return;
+    if (fpsFrames / fpsTime < AUTO_FPS.MIN && state.gfxQuality !== 'low') applyGraphicsQuality(state.gfxQuality === 'high' ? 'medium' : 'low');
+    fpsTime = fpsFrames = 0;
+  }
   function draw(dt) {
+    extraTick();
     renderer.getDrawingBufferSize(size);
     if (rt.width !== size.x || rt.height !== size.y) rt.setSize(size.x, size.y);
     const u = post.uniforms, c = v => Math.max(-.007, Math.min(.007, v)), live = state.playing && state.alive;
@@ -2611,11 +2804,15 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     u.ads.value += ((state.ads ? 1 : 0) - u.ads.value) * Math.min(1, dt*12);
     u.punch.value = Math.max(0, u.punch.value - dt*1.6); u.time.value = (u.time.value + dt) % 10;
     deathCam(dt);
-    renderer.setRenderTarget(rt); renderer.render(scene, camera);
-    const bw = Math.max(2, size.x>>2), bh = Math.max(2, size.y>>2);
-    if (ra.width !== bw || ra.height !== bh) { ra.setSize(bw,bh); rb.setSize(bw,bh); }
-    pass(rt, ra, 1.5/bw, 0, .72); pass(ra, rb, 0, 1.5/bh, 0); u.bl.value = rb.texture;
-    renderer.setRenderTarget(null); renderer.render(flat, flatCam);
+    if (getQualityBudget().post) {
+      renderer.setRenderTarget(rt); renderer.render(scene, camera);
+      const bw = Math.max(2, size.x>>2), bh = Math.max(2, size.y>>2);
+      if (ra.width !== bw || ra.height !== bh) { ra.setSize(bw,bh); rb.setSize(bw,bh); }
+      pass(rt, ra, 1.5/bw, 0, .72); pass(ra, rb, 0, 1.5/bh, 0); u.bl.value = rb.texture;
+      renderer.setRenderTarget(null); renderer.render(flat, flatCam);
+    } else {
+      renderer.setRenderTarget(null); renderer.render(scene, camera);
+    }
     el('compass').style.display = state.playing && state.roundActive ? 'block' : 'none';
     const head = ((-state.yaw*180/Math.PI)%360+360)%360;
     comp.clearRect(0,0,300,24); comp.fillStyle = '#fff'; comp.font = '12px sans-serif'; comp.textAlign = 'center';
@@ -2822,6 +3019,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     clientConnGeneration++;
   }
   function destroyPeerSession() {
+    state.slots.forEach(p => { p.lastSeq = -1; p.netPosValid = false; });
     networkSessionActive = false;
     clearClientTimers(); clearInterval(state.hello); clearInterval(state.t2); clearInterval(hostReconnectTimer); clearInterval(hostSyncTimer); clearTimeout(state.transitionTimer); clearInterval(state.roundCountdownTimer);
     Object.values(disconnectTimers).forEach(t => clearTimeout(t));
@@ -3176,10 +3374,17 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         const weapon = WEAPONS[wi], head = !!data.isHead;
         const maxDmg = Math.ceil(weapon.damage * (head ? weapon.headMult : 1));
         const dmg = Math.max(0, Math.min(maxDmg, finite(data.dmg, maxDmg)));
-        // Chặn gói bắn xuyên tường đơn giản bằng kiểm tra đường nhìn từ vị trí hai slot.
-        const from = new THREE.Vector3(state.slots[ownedSlot].pos.x,finite(state.slots[ownedSlot].pos.y,0)+1.45,state.slots[ownedSlot].pos.z);
-        const to = new THREE.Vector3(state.slots[target].pos.x,finite(state.slots[target].pos.y,0)+1.35,state.slots[target].pos.z);
-        if (!hasLineOfSight(from,to) || dmg <= 0) return;
+        // Xác thực đường nhìn có dung sai lag-compensation nhẹ (ngực, đầu, vị trí ngay trước đó) để không rớt đạn khi ping 40-120ms.
+        const att = state.slots[ownedSlot], tgt = state.slots[target];
+        const from = new THREE.Vector3(att.pos.x, finite(att.pos.y, 0) + 1.50, att.pos.z);
+        const toChest = new THREE.Vector3(tgt.pos.x, finite(tgt.pos.y, 0) + 1.25, tgt.pos.z);
+        const toHead = new THREE.Vector3(tgt.pos.x, finite(tgt.pos.y, 0) + 1.68, tgt.pos.z);
+        let losOk = hasLineOfSight(from, toChest) || hasLineOfSight(from, toHead);
+        if (!losOk && tgt.prevPos && tgt.prevPos.distanceTo(tgt.pos) <= BALANCE.HIT_LAG_TOLERANCE_M) {
+          const toPrev = new THREE.Vector3(tgt.prevPos.x, finite(tgt.prevPos.y, 0) + 1.38, tgt.prevPos.z);
+          losOk = hasLineOfSight(from, toPrev);
+        }
+        if (!losOk || dmg <= 0) return;
         applyDamageToSlot(target,dmg,head,weapon.short,ownedSlot);
         broadcastNet({ type:'hit', targetSlot:target, dmg, isHead:head, wep:weapon.short, attackerSlot:ownedSlot, eventId:`hit-${state.matchId}-${state.roundId}-${fromPeerId}-${data.shotId||data.seq}` });
         return;
@@ -4399,7 +4604,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       }
       if (sc.life <= 0) {
         scene.remove(sc.group);
-        sc.group.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); });
+        sc.group.children.forEach(m => { if (m.geometry !== sharedSmokeGeo) m.geometry.dispose(); m.material.dispose(); });
         smokeClouds.splice(i, 1);
       }
     }
@@ -4461,7 +4666,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i]; p.life -= dt; p.vel.y -= 12 * dt; p.mesh.position.addScaledVector(p.vel, dt);
       p.mesh.material.opacity = Math.max(0, p.life * 2.2);
-      if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+      if (p.life <= 0) { scene.remove(p.mesh); if (p.mesh.material) p.mesh.material.dispose(); particles.splice(i, 1); }
     }
 
     draw(dt);
@@ -5263,7 +5468,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     dz2OldApplyFullSnapshot(data);
     if(data&&data.dz2PendingZoneWarning)dz2ReceiveZoneWarning(data.dz2PendingZoneWarning,false);else if(!data?.dz2PendingZoneWarning){dz2PendingZoneWarning=null;dz2WarningEl.style.display='none';}
     if(data&&Object.prototype.hasOwnProperty.call(data,'dz2Bounty'))dz2ApplyBounty(data.dz2Bounty);
-    dz2UpdateSpecialHud();
+    dzUpdateSpecialHud();
   };
 
   // Protocol-2 messages. Host ignores client attempts to author shared effects.
@@ -5929,7 +6134,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       broadcastNet({type:'dz4BazookaLaunch',eventId,slot,from,to:[x,z],travelMs:DZ4_BAZOOKA_TRAVEL_MS});
       broadcastNet({type:'specialAmmo',slot,amount:0});
     }
-    dz2UpdateSpecialHud();dz2UpdateBounty(true);return true;
+    dzUpdateSpecialHud();dz2UpdateBounty(true);return true;
   };
   function dz4UpdatePendingBazookas(){
     if(state.netMode==='multi'&&!state.isHost)return;
@@ -5975,6 +6180,593 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   // Low-G is an arcade-only movement modifier. No projectile/real-world ballistic constants are used.
   function dz4IsLowG(){return dz4IsType('lowg');}
 
+
+
+  // =========================================================================
+  // DUEL ZONE v7.0 — STABILITY, GRAPHICS, INTERACTIVE MAP, SLIDE, OVERTIME
+  // Additive protocol-2 extension. TURN_USER/TURN_PASS/DUELZONE_ICE_SERVERS & peerOptions() untouched.
+  // =========================================================================
+  const V7_VERSION = '7.0';
+  state.gfxQuality = (function(){ try { const q = localStorage.getItem('dz_gfx_quality'); return BALANCE.QUALITY[q] ? q : 'medium'; } catch(e){ return 'medium'; } })();
+  state.mapId = 'cargo';
+  state.slideTimer = 0;
+  state.slideCooldown = 0;
+  state.slideDir = new THREE.Vector3();
+  state.slideRoll = 0;
+  state.jumpPadCd = 0;
+  state.loadoutPreset = 'assault';
+  state.overtimeActive = false;
+  state.overtimeHazardTriggered = false;
+  state.roundSpawns = null;
+  state.recoilShotIdx = 0;
+  state.recoilResetAt = 0;
+
+  // --- 1. Graphics Quality Preset & Live FPS Counter ---
+  const elGfxSelect = document.getElementById('v7-quality-select');
+  const elGfxHudBtn = document.getElementById('btn-quality-hud');
+  const elMapSelect = document.getElementById('v7-map-select');
+  const elFps = document.getElementById('fps-indicator');
+  function applyGraphicsQuality(q, silent = false) {
+    const mode = BALANCE.QUALITY[q] ? q : 'medium';
+    state.gfxQuality = mode;
+    const cfg = BALANCE.QUALITY[mode];
+    try { localStorage.setItem('dz_gfx_quality', mode); } catch(e) {}
+    try { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.pixelRatio)); } catch(e) {}
+    if (renderer.shadowMap) {
+      renderer.shadowMap.enabled = !!cfg.shadow;
+      sunLight.castShadow = !!cfg.shadow;
+      if (cfg.shadow) {
+        const sz = mode === 'high' ? 2048 : 1024;
+        if (sunLight.shadow.mapSize.width !== sz) {
+          sunLight.shadow.mapSize.width = sz; sunLight.shadow.mapSize.height = sz;
+          if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+        }
+      }
+    }
+    if (elGfxSelect) elGfxSelect.value = mode;
+    if (elGfxHudBtn) elGfxHudBtn.textContent = 'GFX: ' + (mode === 'low' ? 'LOW' : mode === 'high' ? 'HIGH' : 'MED');
+    if (!silent) showToast('Đồ họa: ' + (mode === 'low' ? 'Thấp (Ưu tiên FPS)' : mode === 'high' ? 'Cao' : 'Trung bình'), 1400);
+  }
+  applyGraphicsQuality(state.gfxQuality, true);
+  if (elGfxSelect) elGfxSelect.addEventListener('change', () => applyGraphicsQuality(elGfxSelect.value));
+  if (elGfxHudBtn) elGfxHudBtn.addEventListener('click', () => {
+    const order = ['low', 'medium', 'high'];
+    applyGraphicsQuality(order[(order.indexOf(state.gfxQuality) + 1) % order.length]);
+  });
+
+  let v7FpsFrames = 0, v7FpsStamp = performance.now();
+  function v7TickFps(now) {
+    v7FpsFrames++;
+    if (now - v7FpsStamp >= 600) {
+      const fps = Math.round(v7FpsFrames * 1000 / Math.max(1, now - v7FpsStamp));
+      if (elFps) { elFps.textContent = fps + ' FPS'; elFps.style.color = fps >= 50 ? '#18e0b7' : fps >= 30 ? '#f5c542' : '#ff4655'; }
+      v7FpsFrames = 0; v7FpsStamp = now;
+    }
+  }
+
+  // --- 2. Map Atmosphere Variants (Cargo Yard, Cyber Dock, Dust Arena) ---
+  const V7_MAPS = {
+    cargo: { name: 'Cargo Yard', bg: 0x9fb8cf, fog: 0xbdccd9, fogD: 0.0155, sun: 0xffecc9, sunI: 1.52, hemiSky: 0xe4f1ff, hemiGnd: 0x615648, hemiI: 0.78, rim: 0x7fb4eb, rimI: 0.42 },
+    cyber: { name: 'Cyber Dock', bg: 0x16243a, fog: 0x1e304a, fogD: 0.0195, sun: 0x99d6ff, sunI: 1.25, hemiSky: 0x5688c7, hemiGnd: 0x1a2233, hemiI: 0.65, rim: 0xff5a7a, rimI: 0.62 },
+    dust:  { name: 'Dust Arena', bg: 0xdcc3a1, fog: 0xd8be9a, fogD: 0.0140, sun: 0xfff0cc, sunI: 1.65, hemiSky: 0xfff5e0, hemiGnd: 0x8a7052, hemiI: 0.85, rim: 0x8cc0de, rimI: 0.35 }
+  };
+  const v7HemiLight = scene.children.find(o => o.isHemisphereLight);
+  function applyMapTheme(mapId, announce = false) {
+    const id = V7_MAPS[mapId] ? mapId : 'cargo';
+    state.mapId = id;
+    const cfg = V7_MAPS[id];
+    if (!dz4BlackoutActive) {
+      scene.background.setHex(cfg.bg);
+      if (scene.fog) { scene.fog.color.setHex(cfg.fog); if (!(state.dynamicEvent && state.dynamicEvent.type === 'fog')) scene.fog.density = cfg.fogD; }
+      sunLight.color.setHex(cfg.sun); sunLight.intensity = cfg.sunI;
+      if (v7HemiLight) { v7HemiLight.color.setHex(cfg.hemiSky); v7HemiLight.groundColor.setHex(cfg.hemiGnd); v7HemiLight.intensity = cfg.hemiI; }
+      rimLight.color.setHex(cfg.rim); rimLight.intensity = cfg.rimI;
+    }
+    dz4BaseBackground.setHex(cfg.bg);
+    dz4BaseFogColor.setHex(cfg.fog);
+    for (const q of dz4BaseLights) {
+      if (q.light === sunLight) q.intensity = cfg.sunI;
+      else if (q.light === v7HemiLight) q.intensity = cfg.hemiI;
+      else if (q.light === rimLight) q.intensity = cfg.rimI;
+    }
+    if (elMapSelect) elMapSelect.value = id;
+    if (announce) showToast('Map: ' + cfg.name, 1400);
+  }
+  if (elMapSelect) elMapSelect.addEventListener('change', () => {
+    if (state.netMode === 'multi' && !state.isHost) { elMapSelect.value = state.mapId; showToast('Chỉ chủ phòng mới đổi được Map.'); return; }
+    applyMapTheme(elMapSelect.value, true);
+    syncLobby();
+  });
+
+  // --- 3. Subtle Enemy/Ally Rim Glow for Readability ---
+  playerMeshes.forEach((pm) => {
+    const rimGeo = new THREE.TorusGeometry(0.24, 0.022, 6, 16);
+    const rimMat = new THREE.MeshBasicMaterial({ color: 0x18e0b7, transparent: true, opacity: 0.72 });
+    const collar = new THREE.Mesh(rimGeo, rimMat);
+    collar.rotation.x = Math.PI / 2; collar.position.set(0, 1.50, 0);
+    pm.group.add(collar);
+    pm.v7RimMat = rimMat;
+  });
+  function v7RefreshOperatorColors() {
+    for (let i = 0; i < 8; i++) {
+      const s = state.slots[i], pm = playerMeshes[i];
+      if (!pm || !pm.v7RimMat) continue;
+      const isFriend = state.gameMode !== 'ffa' && s.team === state.slots[state.localSlot].team;
+      const hex = state.gameMode === 'ffa' ? SLOT_COLORS[i] : (isFriend ? 0x18e0b7 : 0xff4655);
+      pm.v7RimMat.color.setHex(hex);
+      pm.vestMat.emissive.setHex(s.hitFlash > 0 ? 0xffffff : hex);
+      pm.vestMat.emissiveIntensity = s.hitFlash > 0 ? 0.9 : (isFriend ? 0.16 : 0.24);
+    }
+  }
+
+  // --- 4. Interactive Jump Pads (2 symmetric mid-flank launch pads) ---
+  const v7JumpPads = [
+    { id: 0, x: -16.5, z:  0.0, radius: 1.45 },
+    { id: 1, x:  16.5, z:  0.0, radius: 1.45 }
+  ];
+  const v7PadBaseGeo = new THREE.CylinderGeometry(1.35, 1.5, 0.14, 18);
+  const v7PadRingGeo = new THREE.TorusGeometry(1.15, 0.06, 6, 22);
+  v7JumpPads.forEach(pad => {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(v7PadBaseGeo, new THREE.MeshStandardMaterial({ color: 0x1f2d3d, roughness: 0.4, metalness: 0.75 }));
+    base.position.y = 0.07; base.receiveShadow = true; g.add(base);
+    const ring = new THREE.Mesh(v7PadRingGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88 }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.16; g.add(ring);
+    const core = new THREE.Mesh(new THREE.CircleGeometry(0.72, 16), new THREE.MeshBasicMaterial({ color: 0x18e0b7, transparent: true, opacity: 0.45 }));
+    core.rotation.x = -Math.PI / 2; core.position.y = 0.15; g.add(core);
+    g.position.set(pad.x, 0, pad.z); scene.add(g);
+    pad.group = g; pad.ring = ring;
+  });
+  function v7UpdateJumpPads(dt, now) {
+    if (state.jumpPadCd > 0) state.jumpPadCd -= dt;
+    v7JumpPads.forEach(pad => {
+      pad.ring.rotation.z += dt * 1.6;
+      pad.ring.material.opacity = 0.65 + 0.3 * Math.sin(now * 0.006 + pad.id);
+      if (state.roundActive && state.alive && state.jumpPadCd <= 0 && state.floorY < 0.4) {
+        if (Math.hypot(state.pos.x - pad.x, state.pos.z - pad.z) <= pad.radius) {
+          state.vel.y = BALANCE.JUMP_PAD_VEL_Y;
+          state.onGround = false;
+          state.jumpPadCd = BALANCE.JUMP_PAD_COOLDOWN;
+          playTone(220, 740, 0.24, 'triangle', 0.16);
+          playNoiseBurst(0.16, 1800, 0.12, 'bandpass');
+          banner('JUMP PAD BOOST!');
+        }
+      }
+    });
+  }
+
+  // --- 5. Interactive Blast Shutters / Doors (Host-synced, [E] to toggle) ---
+  const v7Doors = [
+    { id: 0, x: -9.6, z:  0.0, w: 0.38, h: 3.1, d: 3.2, open: false, anim: 0, nextToggleAt: 0 },
+    { id: 1, x:  9.6, z:  0.0, w: 0.38, h: 3.1, d: 3.2, open: false, anim: 0, nextToggleAt: 0 }
+  ];
+  const v7DoorMat = new THREE.MeshStandardMaterial({ color: 0x3b4958, roughness: 0.42, metalness: 0.72, emissive: 0x0b1f2e, emissiveIntensity: 0.35 });
+  const v7DoorStripeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  v7Doors.forEach(door => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(door.w, door.h, door.d), v7DoorMat.clone());
+    mesh.position.set(door.x, door.h / 2, door.z); mesh.castShadow = true; mesh.receiveShadow = true;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(door.w + 0.04, 0.14, door.d - 0.2), v7DoorStripeMat);
+    stripe.position.y = 0.2; mesh.add(stripe);
+    scene.add(mesh);
+    const col = { minX: door.x - door.w/2, maxX: door.x + door.w/2, minY: 0, maxY: door.h, minZ: door.z - door.d/2, maxZ: door.z + door.d/2, mesh, v7DoorId: door.id };
+    colliders.push(col);
+    bulletTargets.push(mesh);
+    door.mesh = mesh; door.col = col;
+  });
+  function v7SetDoorOpen(doorId, isOpen, announce = true) {
+    const d = v7Doors[Number(doorId)]; if (!d) return;
+    d.open = !!isOpen;
+    if (d.open) { d.col.minY = 99; d.col.maxY = 100; const bi = bulletTargets.indexOf(d.mesh); if (bi >= 0) bulletTargets.splice(bi, 1); }
+    else { d.col.minY = 0; d.col.maxY = d.h; if (!bulletTargets.includes(d.mesh)) bulletTargets.push(d.mesh); }
+    if (announce) { playTone(d.open ? 280 : 420, d.open ? 520 : 210, 0.22, 'sawtooth', 0.09); playNoiseBurst(0.18, 900, 0.09, 'bandpass'); }
+  }
+  function v7TryToggleNearestDoor() {
+    if (!state.roundActive || !state.alive) return;
+    const now = dz2NetNow();
+    const near = v7Doors.find(d => Math.hypot(state.pos.x - d.x, state.pos.z - d.z) < 3.4);
+    if (!near) return;
+    if (now < near.nextToggleAt) { showToast('Cửa chắn đang nạp lại…', 900); return; }
+    if (state.netMode === 'multi' && !state.isHost) {
+      broadcastNet({ type: 'v7DoorRequest', doorId: near.id });
+    } else {
+      near.nextToggleAt = now + BALANCE.DOOR_COOLDOWN_MS;
+      v7SetDoorOpen(near.id, !near.open, true);
+      if (state.netMode === 'multi') broadcastNet({ type: 'v7DoorState', doorId: near.id, open: near.open });
+    }
+  }
+  const elDoorPrompt = document.getElementById('v7-door-prompt');
+  function v7UpdateDoors(dt) {
+    let nearDoor = null;
+    for (const d of v7Doors) {
+      const target = d.open ? 1 : 0;
+      d.anim += (target - d.anim) * Math.min(1, dt * 8);
+      d.mesh.position.y = d.h / 2 + d.anim * (d.h - 0.15);
+      if (state.roundActive && state.alive && Math.hypot(state.pos.x - d.x, state.pos.z - d.z) < 3.4) nearDoor = d;
+    }
+    if (elDoorPrompt) {
+      elDoorPrompt.style.display = nearDoor ? 'block' : 'none';
+      if (nearDoor) elDoorPrompt.textContent = nearDoor.open ? '[E] ĐÓNG CỬA CHẮN SÁNG' : '[E] MỞ CỬA CHẮN SÁNG';
+    }
+  }
+
+  // --- 6. Explosive Barrel Warning Fuse (1st shot warns 1.4s, 2nd shot detonates immediately) ---
+  const v7WarnedBarrels = new Map();
+  const v7OldTriggerBarrel = triggerBarrel;
+  triggerBarrel = function(barrelId, ownerSlot = -1, remoteVisual = false) {
+    const b = barrels[Number(barrelId)];
+    if (!b || !b.active) return;
+    const hostAuth = state.netMode !== 'multi' || state.isHost;
+    if (b.kind === 'explosive' && !remoteVisual && hostAuth && !v7WarnedBarrels.has(b.id)) {
+      const explodeAt = dz2NetNow() + BALANCE.BARREL_WARN_MS;
+      v7WarnedBarrels.set(b.id, { barrelId: b.id, ownerSlot, explodeAt });
+      playTone(880, 1180, 0.16, 'square', 0.12);
+      if (state.netMode === 'multi') broadcastNet({ type: 'v7BarrelWarn', barrelId: b.id, explodeAt });
+      return;
+    }
+    v7WarnedBarrels.delete(b.id);
+    return v7OldTriggerBarrel(barrelId, ownerSlot, remoteVisual);
+  };
+  function v7UpdateWarnedBarrels(now) {
+    const netNow = dz2NetNow();
+    for (const [id, info] of Array.from(v7WarnedBarrels.entries())) {
+      const b = barrels[id];
+      if (!b || !b.active) { v7WarnedBarrels.delete(id); continue; }
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.032);
+      if (b.mesh && b.mesh.material) { b.mesh.material.emissive.setHex(0xff2a1a); b.mesh.material.emissiveIntensity = 0.35 + pulse * 1.15; }
+      if ((state.netMode !== 'multi' || state.isHost) && netNow >= info.explodeAt) {
+        v7WarnedBarrels.delete(id);
+        v7OldTriggerBarrel(id, info.ownerSlot, false);
+      }
+    }
+  }
+
+  // --- 7. Tactical Slide / Dash ([V] or Sprint + [C]) ---
+  const elDashFill = document.getElementById('v7-dash-fill');
+  const elDashText = document.getElementById('v7-dash-text');
+  function v7TriggerSlide() {
+    if (!state.roundActive || !state.alive || state.slideTimer > 0 || state.slideCooldown > 0 || !state.onGround) return;
+    ensureAudio();
+    const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
+    let f = (state.keys.KeyW || state.keys.ArrowUp) ? 1 : (state.keys.KeyS || state.keys.ArrowDown) ? -1 : 1;
+    let r = (state.keys.KeyD || state.keys.ArrowRight) ? 1 : (state.keys.KeyA || state.keys.ArrowLeft) ? -1 : 0;
+    const wx = -sin * f + cos * r, wz = -cos * f - sin * r, wl = Math.hypot(wx, wz) || 1;
+    state.slideDir.set(wx / wl, 0, wz / wl);
+    state.slideTimer = BALANCE.SLIDE_DURATION;
+    state.slideCooldown = BALANCE.SLIDE_COOLDOWN;
+    state.vel.x = state.slideDir.x * BALANCE.SLIDE_SPEED;
+    state.vel.z = state.slideDir.z * BALANCE.SLIDE_SPEED;
+    playNoiseBurst(0.24, 950, 0.22, 'bandpass');
+    playTone(190, 95, 0.18, 'sine', 0.12);
+  }
+  function v7UpdateSlide(dt) {
+    if (state.slideCooldown > 0) state.slideCooldown = Math.max(0, state.slideCooldown - dt);
+    if (state.slideTimer > 0) {
+      state.slideTimer = Math.max(0, state.slideTimer - dt);
+      const decay = 0.65 + 0.35 * (state.slideTimer / BALANCE.SLIDE_DURATION);
+      state.vel.x = state.slideDir.x * BALANCE.SLIDE_SPEED * decay;
+      state.vel.z = state.slideDir.z * BALANCE.SLIDE_SPEED * decay;
+      state.crouching = true;
+      state.slideRoll += (0.065 - state.slideRoll) * Math.min(1, dt * 16);
+    } else {
+      state.slideRoll += (0 - state.slideRoll) * Math.min(1, dt * 12);
+    }
+    if (elDashFill && elDashText) {
+      const pct = state.slideCooldown <= 0 ? 100 : Math.round((1 - state.slideCooldown / BALANCE.SLIDE_COOLDOWN) * 100);
+      elDashFill.style.width = pct + '%';
+      elDashText.textContent = state.slideTimer > 0 ? 'ĐANG LƯỚT' : state.slideCooldown <= 0 ? 'SẴN SÀNG' : state.slideCooldown.toFixed(1) + 's';
+    }
+  }
+
+  // --- 8. Quick Loadout Presets ([B] or HUD bar in first 10s of round) ---
+  const V7_LOADOUTS = {
+    assault:  { wep: 0, utils: { he: 1, flash: 2, smoke: 2 }, ap: 50, label: 'ASSAULT (AKM + Full Util)' },
+    sniper:   { wep: 1, utils: { he: 1, flash: 1, smoke: 2 }, ap: 50, label: 'SNIPER (AWP + Smoke Cover)' },
+    breacher: { wep: 0, utils: { he: 2, flash: 3, smoke: 1 }, ap: 65, label: 'BREACHER (2 HE + 3 Flash + 65 AP)' }
+  };
+  const elLoadoutBar = document.getElementById('v7-loadout-bar');
+  function v7ApplyLoadout(key) {
+    const lo = V7_LOADOUTS[key]; if (!lo) return;
+    if (!state.roundActive || !state.alive) return;
+    if ((ROUND_DURATION - state.roundTime) > BALANCE.LOADOUT_WINDOW_S) {
+      showToast('Chỉ đổi Loadout trong 10 giây đầu round!', 1500);
+      if (elLoadoutBar) elLoadoutBar.style.display = 'none';
+      return;
+    }
+    state.loadoutPreset = key;
+    state.weaponIdx = lo.wep;
+    state.utils = Object.assign({}, lo.utils);
+    state.ap = Math.max(state.ap, lo.ap);
+    state.slots[state.localSlot].ap = state.ap;
+    state.ammo = WEAPONS.map(w => w.magSize);
+    state.reserve = WEAPONS.map(w => w.reserve);
+    document.querySelectorAll('.v7-lo-btn').forEach(b => b.classList.toggle('active', b.dataset.lo === key));
+    updateGunAppearance(); updateHud();
+    showToast('Loadout: ' + lo.label, 1400);
+  }
+  document.querySelectorAll('.v7-lo-btn').forEach(b => b.addEventListener('click', () => v7ApplyLoadout(b.dataset.lo)));
+
+  // Keyboard shortcuts: [V] Slide/Dash, [E] Door, [B] Toggle Loadout bar, Wheel weapon swap
+  window.addEventListener('keydown', e => {
+    if (!state.playing || !state.roundActive || !state.alive) return;
+    if (e.code === 'KeyV' && !e.repeat) { e.preventDefault(); v7TriggerSlide(); }
+    if (e.code === 'KeyE' && !e.repeat) { e.preventDefault(); v7TryToggleNearestDoor(); }
+    if (e.code === 'KeyB' && !e.repeat && elLoadoutBar) {
+      e.preventDefault();
+      const canOpen = (ROUND_DURATION - state.roundTime) <= BALANCE.LOADOUT_WINDOW_S;
+      elLoadoutBar.style.display = (elLoadoutBar.style.display === 'flex' || !canOpen) ? 'none' : 'flex';
+      if (!canOpen) showToast('Hết thời gian đổi Loadout đầu round (10s).', 1300);
+    }
+  });
+  canvas.addEventListener('wheel', e => {
+    if (!state.roundActive || !state.alive) return;
+    const next = (state.weaponIdx + (e.deltaY > 0 ? 1 : -1) + WEAPONS.length) % WEAPONS.length;
+    switchWeapon(next);
+  }, { passive: true });
+
+  // --- 9. Mode-Specific Anti-Spawn-Kill Selection (Host-authoritative & Synced) ---
+  function v7ComputeRoundSpawns() {
+    if (state.gameMode === '1v1') return SPAWN_1V1.map(s => ({ x: s.x, z: s.z, yaw: s.yaw }));
+    if (state.gameMode !== 'ffa') return SPAWN_2V2.map(s => ({ x: s.x, z: s.z, yaw: s.yaw }));
+    // FFA: pick 4 maximally spaced spawns from 8 open escape-angle candidates
+    const pool = shuffledSpawnPoints(SPAWN_FFA_CANDIDATES);
+    const chosen = [pool[0]];
+    for (let k = 1; k < 4; k++) {
+      let best = pool[k], bestMinDist = -1;
+      for (const cand of pool) {
+        if (chosen.includes(cand)) continue;
+        const minD = Math.min(...chosen.map(c => Math.hypot(cand.x - c.x, cand.z - c.z)));
+        if (minD > bestMinDist) { bestMinDist = minD; best = cand; }
+      }
+      chosen.push(best);
+    }
+    return chosen.map(s => ({ x: s.x, z: s.z, yaw: s.yaw }));
+  }
+
+  // --- 10. Sudden Death / Overtime (Team 4-4) & FFA Hot Weapon Contested Crate ---
+  const elOvertimeBadge = document.getElementById('v7-overtime-badge');
+  const v7OldMatchIsFinished = matchIsFinished;
+  matchIsFinished = function() {
+    if (state.gameMode !== 'ffa') {
+      const a = state.teamWins[0] || 0, b = state.teamWins[1] || 0;
+      if (a >= BALANCE.OVERTIME_TIE_SCORE && b >= BALANCE.OVERTIME_TIE_SCORE) {
+        return Math.abs(a - b) >= 2 || a >= TARGET_ROUNDS + 2 || b >= TARGET_ROUNDS + 2;
+      }
+    }
+    return v7OldMatchIsFinished();
+  };
+  function v7CheckOvertimeState() {
+    const isOT = state.gameMode !== 'ffa' && (state.teamWins[0] || 0) >= BALANCE.OVERTIME_TIE_SCORE && (state.teamWins[1] || 0) >= BALANCE.OVERTIME_TIE_SCORE;
+    state.overtimeActive = isOT;
+    if (elOvertimeBadge) elOvertimeBadge.style.display = (state.playing && state.roundActive && isOT) ? 'block' : 'none';
+  }
+
+  // --- 11. Smooth Shortest-Angle Yaw & PrevPos Tracking for Remote Players ---
+  function v7LerpAngle(a, b, t) {
+    let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    return a + diff * t;
+  }
+  const v7OldApplyRemoteState = applyRemoteState;
+  applyRemoteState = function(data) {
+    const i = Number(data && data.slot);
+    if (validSlot(i) && i !== state.localSlot) {
+      const s = state.slots[i];
+      if (!s.prevPos) s.prevPos = s.pos.clone(); else s.prevPos.copy(s.pos);
+      s.targetYaw = finite(data.yaw, s.yaw);
+    }
+    v7OldApplyRemoteState(data);
+  };
+
+  // --- 12. Track Damage Dealt per Slot + Team-Colored Client Killfeed + Gold Kill Hitmarker ---
+  const v7OldApplyDamage = applyDamageToSlot;
+  applyDamageToSlot = function(targetSlot, dmg, isHead, wepShort, attackerSlot) {
+    const beforeAlive = !!(state.slots[targetSlot] && state.slots[targetSlot].alive);
+    if (validSlot(attackerSlot) && attackerSlot !== targetSlot && finite(dmg) > 0) {
+      state.slots[attackerSlot].dmgDealt = (state.slots[attackerSlot].dmgDealt || 0) + finite(dmg);
+    }
+    v7OldApplyDamage(targetSlot, dmg, isHead, wepShort, attackerSlot);
+    const killed = beforeAlive && state.slots[targetSlot] && !state.slots[targetSlot].alive;
+    if (killed && attackerSlot === state.localSlot && targetSlot !== state.localSlot) {
+      elHitmarker.classList.add('kill');
+      setTimeout(() => elHitmarker.classList.remove('kill'), 260);
+    }
+    if (killed && (state.netMode !== 'multi' || state.isHost)) {
+      const killer = validSlot(attackerSlot) ? state.slots[attackerSlot] : null, target = state.slots[targetSlot];
+      if (state.netMode === 'multi') {
+        broadcastNet({
+          type: 'v7Killfeed',
+          eventId: `v7k-${state.matchId}-${state.roundId}-${targetSlot}-${Date.now().toString(36)}`,
+          killerSlot: attackerSlot, targetSlot,
+          killer: killer ? killer.name : 'ZONE',
+          target: target ? target.name : 'PLAYER',
+          weapon: String(wepShort || 'ZONE').slice(0, 22),
+          head: !!isHead
+        });
+      }
+    }
+  };
+
+  function v7RenderRichKillfeed(killerName, weapon, targetName, isWin, isHead, kCol, tCol) {
+    const div = document.createElement('div');
+    div.className = 'kf-item' + (isWin ? ' win' : '') + (isHead ? ' headshot' : '');
+    div.innerHTML = `<span style="color:${kCol}">${esc(killerName)}</span><span class="kf-wep">${esc(weapon)}${isHead ? ' ✦HS' : ''}</span><span style="color:${tCol}">${esc(targetName)}</span>`;
+    elKillfeed.prepend(div);
+    while (elKillfeed.children.length > 5) elKillfeed.removeChild(elKillfeed.lastChild);
+    setTimeout(() => { if (div.parentNode) div.remove(); }, 5200);
+  }
+
+  // --- 13. Hook Snapshot, Lobby, Net Messages, ResetRound & Update Loop ---
+  const v7OldLobbyPacket = lobbyPacket;
+  lobbyPacket = function(type, peerId) {
+    const pkt = v7OldLobbyPacket(type, peerId);
+    pkt.mapId = state.mapId;
+    pkt.v7Doors = v7Doors.map(d => ({ id: d.id, open: !!d.open }));
+    pkt.v7Overtime = !!state.overtimeActive;
+    pkt.v7Spawns = state.roundSpawns;
+    return pkt;
+  };
+  const v7OldApplyFullSnapshot = applyFullSnapshot;
+  applyFullSnapshot = function(data) {
+    v7OldApplyFullSnapshot(data);
+    if (data && data.mapId && data.mapId !== state.mapId) applyMapTheme(data.mapId, false);
+    if (Array.isArray(data && data.v7Doors)) data.v7Doors.forEach(d => v7SetDoorOpen(d.id, !!d.open, false));
+    if (Array.isArray(data && data.v7Spawns)) state.roundSpawns = data.v7Spawns;
+    v7CheckOvertimeState();
+    v7RefreshOperatorColors();
+  };
+
+  const v7OldHandleNetMessage = handleNetMessage;
+  handleNetMessage = function(data, fromPeerId = null) {
+    if (!data || typeof data !== 'object' || typeof data.type !== 'string') return;
+    if (state.isHost && fromPeerId && data.type === 'v7DoorRequest') {
+      const slot = peerSlot(fromPeerId), d = v7Doors[Number(data.doorId)];
+      const now = dz2NetNow();
+      if (slot >= 0 && d && state.roundActive && state.slots[slot].alive && now >= d.nextToggleAt) {
+        if (Math.hypot(state.slots[slot].pos.x - d.x, state.slots[slot].pos.z - d.z) < 4.5) {
+          d.nextToggleAt = now + BALANCE.DOOR_COOLDOWN_MS;
+          v7SetDoorOpen(d.id, !d.open, true);
+          broadcastNet({ type: 'v7DoorState', doorId: d.id, open: d.open });
+        }
+      }
+      return;
+    }
+    if (!state.isHost && dz2ValidHostPacket(data)) {
+      if (data.type === 'v7DoorState') { v7SetDoorOpen(Number(data.doorId), !!data.open, true); return; }
+      if (data.type === 'v7BarrelWarn') {
+        const bid = Number(data.barrelId);
+        if (barrels[bid] && barrels[bid].active) {
+          v7WarnedBarrels.set(bid, { barrelId: bid, ownerSlot: -1, explodeAt: finite(data.explodeAt, dz2NetNow() + BALANCE.BARREL_WARN_MS) });
+          playTone(880, 1180, 0.16, 'square', 0.12);
+        }
+        return;
+      }
+      if (data.type === 'v7Killfeed') {
+        if (dz2RememberEvent(data.eventId)) {
+          const ks = Number(data.killerSlot), ts = Number(data.targetSlot);
+          const win = ks === state.localSlot || (state.gameMode !== 'ffa' && validSlot(ks) && isAlly(ks, state.localSlot));
+          const kCol = state.gameMode === 'ffa' ? (SLOT_HEX[ks] || '#ffe27a') : (win ? '#18e0b7' : '#ff6470');
+          const tCol = state.gameMode === 'ffa' ? (SLOT_HEX[ts] || '#fff') : ((ts === state.localSlot || (validSlot(ts) && isAlly(ts, state.localSlot))) ? '#18e0b7' : '#ff6470');
+          v7RenderRichKillfeed(data.killer, data.weapon, data.target, win, !!data.head, kCol, tCol);
+        }
+        return;
+      }
+      if (data.type === 'dz2Killfeed') return; // Replaced by team-colored v7Killfeed
+      if (data.type === 'shoot' && data.shooter !== state.localSlot && Array.isArray(data.from) && Array.isArray(data.to)) {
+        const srcPos = new THREE.Vector3(...data.from);
+        sfxGunshot(data.wep || 0, true, srcPos.distanceTo(state.pos));
+        spawnTracer(srcPos, new THREE.Vector3(...data.to), 0xff9a66);
+        return;
+      }
+    }
+    return v7OldHandleNetMessage(data, fromPeerId);
+  };
+
+  // Override resetRound to apply host-computed mode-specific spawns, reset doors/barrels/slide/overtime
+  const v7OldResetRound = resetRound;
+  resetRound = function() {
+    v7WarnedBarrels.clear();
+    v7Doors.forEach(d => { d.nextToggleAt = 0; v7SetDoorOpen(d.id, false, false); });
+    state.slideTimer = 0; state.slideCooldown = 0; state.slideRoll = 0; state.jumpPadCd = 0;
+    state.recoilShotIdx = 0; state.overtimeHazardTriggered = false;
+    if (state.round === 1) state.slots.forEach(p => { p.dmgDealt = 0; });
+    if (state.netMode !== 'multi' || state.isHost) state.roundSpawns = v7ComputeRoundSpawns();
+    v7OldResetRound();
+    // Apply synced/mode-specific spawn positions cleanly
+    const spList = Array.isArray(state.roundSpawns) && state.roundSpawns.length ? state.roundSpawns : v7ComputeRoundSpawns();
+    for (let i = 0; i < 8; i++) {
+      const s = state.slots[i], sp = spList[i] || (state.gameMode === 'ffa' ? spList[i % spList.length] : null);
+      if (!sp || !s.alive) continue;
+      const fy = getWalkableGroundHeight(sp.x, sp.z, 0, DZ_MAX_STEP_UP);
+      s.pos.set(sp.x, fy, sp.z); s.netTarget.copy(s.pos); s.yaw = sp.yaw; s.targetYaw = sp.yaw;
+      if (playerMeshes[i]) { playerMeshes[i].group.position.copy(s.pos); playerMeshes[i].group.rotation.y = s.yaw; }
+    }
+    const mySp = spList[state.localSlot] || spList[0];
+    if (mySp) {
+      state.floorY = getWalkableGroundHeight(mySp.x, mySp.z, 0, DZ_MAX_STEP_UP);
+      state.pos.set(mySp.x, PLAYER_EYE_HEIGHT + state.floorY, mySp.z);
+      state.yaw = mySp.yaw; state.pitch = 0;
+    }
+    barrels.forEach(b => {
+      if (b.mesh && b.mesh.material) { b.mesh.material.emissive.setHex(b.kind === 'explosive' ? 0x35100a : 0x071a20); b.mesh.material.emissiveIntensity = 0.18; }
+    });
+    v7RefreshOperatorColors();
+    v7CheckOvertimeState();
+    if (state.overtimeActive) showEventBanner('⚡ OVERTIME / SUDDEN DEATH — CÁCH BIỆT 2 ĐIỂM!', 3000);
+    if (elLoadoutBar) elLoadoutBar.style.display = 'flex';
+  };
+
+  // FFA earlier contested supply crate (Hot Weapon: 2 Bazooka shots + 25 AP)
+  const v7OldDzUpdateSupply = dzUpdateSupply;
+  dzUpdateSupply = function(dt) {
+    if (state.roundActive && (state.netMode !== 'multi' || state.isHost)) {
+      const elapsed = ROUND_DURATION - state.roundTime;
+      const dropAt = state.gameMode === 'ffa' ? BALANCE.FFA_AIRDROP_TIME_S : BALANCE.TEAM_AIRDROP_TIME_S;
+      if (!dzAirdropSpawned && elapsed >= dropAt) dzSpawnAirdrop();
+    }
+    const prevAmmo = state.slots.map(p => finite(p.specialAmmo, 0));
+    v7OldDzUpdateSupply(dt);
+    if (state.gameMode === 'ffa' && (state.netMode !== 'multi' || state.isHost)) {
+      for (let i = 0; i < 8; i++) {
+        if (prevAmmo[i] === 0 && finite(state.slots[i].specialAmmo, 0) === 1) {
+          state.slots[i].specialAmmo = BALANCE.FFA_AIRDROP_AMMO;
+          state.slots[i].ap = Math.min(100, (state.slots[i].ap || 0) + 25);
+          if (i === state.localSlot) { state.ap = state.slots[i].ap; showEventBanner('🔥 HOT WEAPON: BAZOOKA ×2 + 25 GIÁP!', 2600); updateHud(); dzUpdateSpecialHud(); }
+          if (state.netMode === 'multi') broadcastNet({ type: 'specialAmmo', slot: i, amount: BALANCE.FFA_AIRDROP_AMMO });
+        }
+      }
+    }
+  };
+
+  // Integrate v7.0 per-frame updates cleanly into updateOnlineGameplay
+  const v7OldUpdateOnline = updateOnlineGameplay;
+  updateOnlineGameplay = function(dt, now) {
+    v7OldUpdateOnline(dt, now);
+    v7TickFps(now);
+    v7UpdateSlide(dt);
+    v7UpdateJumpPads(dt, now);
+    v7UpdateDoors(dt);
+    v7UpdateWarnedBarrels(now);
+    v7RefreshOperatorColors();
+    if (state.recoilShotIdx > 0 && now > state.recoilResetAt) state.recoilShotIdx = 0;
+    if (state.alive && state.roundActive && Math.abs(state.slideRoll) > 0.001) {
+      camera.rotation.z = state.slideRoll;
+    }
+    if (elLoadoutBar && elLoadoutBar.style.display === 'flex' && (!state.roundActive || (ROUND_DURATION - state.roundTime) > BALANCE.LOADOUT_WINDOW_S)) {
+      elLoadoutBar.style.display = 'none';
+    }
+    // Smooth yaw interpolation for remote players
+    for (let i = 0; i < 8; i++) {
+      const s = state.slots[i];
+      if (i !== state.localSlot && s.alive && Number.isFinite(s.targetYaw)) {
+        s.yaw = v7LerpAngle(s.yaw, s.targetYaw, Math.min(1, dt * 16));
+      }
+    }
+    // Overtime anti-camp hazard trigger after 55s
+    if (state.overtimeActive && !state.overtimeHazardTriggered && state.roundActive && (state.netMode !== 'multi' || state.isHost)) {
+      if ((ROUND_DURATION - state.roundTime) >= BALANCE.OVERTIME_HAZARD_AFTER_S && !state.dynamicEvent) {
+        state.overtimeHazardTriggered = true;
+        const netNow = dz4NetNow();
+        const ev = { id: `ot-haz-${state.matchId}-${state.roundId}`, type: 'dz4_hazard', startAt: netNow, endsAt: netNow + 25000, center: { x: 0, z: 0 }, radius: 11.5, nextDamageAt: netNow + 1000 };
+        dz4ApplyEvent(ev, true);
+        if (state.netMode === 'multi') broadcastNet({ type: 'dz4EventStart', event: dz4SerializeEvent(ev) });
+      }
+    }
+  };
+
+  // Mode-aware event filter: 1v1 skips chaotic EMP/Mortar for clean duels
+  const v7OldStartNextEvent = dz4StartNextScheduledEvent;
+  dz4StartNextScheduledEvent = function(netNow) {
+    if (state.gameMode === '1v1') {
+      const endsAt = netNow + 12000;
+      beginTacticalFog(endsAt, true);
+      if (state.netMode === 'multi') broadcastNet({ type: 'fogStart', endsAt });
+      return;
+    }
+    return v7OldStartNextEvent(netNow);
+  };
+
+  applyMapTheme(state.mapId, false);
+  showToast('DUEL ZONE v7.0 sẵn sàng — Slide [V] · Cửa [E] · Loadout [B]', 2200);
 
   requestAnimationFrame(animate);
 })();
