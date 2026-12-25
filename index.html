@@ -522,7 +522,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   </div>
 
   <div id="v7-overtime-badge">⚡ SUDDEN DEATH • OVERTIME</div>
-  <div id="v7-door-prompt">[E] ĐÓNG / MỞ CỬA CHẮN</div>
+  <div id="v7-door-prompt"></div>
   <div id="v7-loadout-bar">
     <span style="font-size:10px;font-weight:900;color:#ffe27a;letter-spacing:.8px;">[B] LOADOUT:</span>
     <button class="v7-lo-btn active" data-lo="assault" type="button">1·ASSAULT</button>
@@ -675,7 +675,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     </div>
 
     <div class="controls-bar">
-      <div><kbd>WASD</kbd> Chạy • <kbd>Shift</kbd> Đi êm • <kbd>Ctrl</kbd> Ngồi • <kbd>Space</kbd> Nhảy • <kbd>R</kbd> Nạp đạn</div>
+      <div><kbd>WASD</kbd> Chạy • <kbd>Shift</kbd> Đi êm • <kbd>C</kbd> Ngồi • <kbd>Space</kbd> Nhảy • <kbd>R</kbd> Nạp đạn</div>
       <div><kbd>Chuột trái</kbd> Bắn • <kbd>Chuột phải</kbd> Ngắm • <kbd>1-3</kbd> Súng • <kbd>G</kbd> Lựu • <kbd>F</kbd> Flash • <kbd>Q</kbd> Khói</div>
     </div>
   </div>
@@ -750,19 +750,19 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     SLIDE_COOLDOWN: 3.4,            // Hồi chiêu slide/dash (giây)
     AIR_SPREAD_MULT: 2.55,          // Phạt độ chính xác khi nhảy trên không
     SLIDE_SPREAD_MULT: 1.45,        // Phạt nhẹ khi đang trượt
-    JUMP_PAD_VEL_Y: 11.8,           // Lực bật dọc của Jump Pad
-    JUMP_PAD_COOLDOWN: 2.4,         // Cooldown Jump Pad (giây)
+    JUMP_PAD_VEL_Y: 0,              // Jump Pad đã bị loại bỏ
+    JUMP_PAD_COOLDOWN: 0,           // Jump Pad đã bị loại bỏ
     // Interactive Map & Barrels
     DOOR_COOLDOWN_MS: 3800,         // Cooldown đóng/mở cửa chắn sáng
     BARREL_WARN_MS: 1400,           // Cảnh báo trước khi thùng nổ phát nổ (bắn phát 2 nổ ngay)
     // FFA Contested Supply
     FFA_AIRDROP_TIME_S: 25,         // Thính tranh chấp xuất hiện sớm ở 4P Solo
     TEAM_AIRDROP_TIME_S: 45,
-    FFA_AIRDROP_AMMO: 2,            // Hot Weapon: Bazooka 2 viên + 25 giáp ở Solo 4P
+    FFA_AIRDROP_AMMO: 1,            // Một lựu đạn đóng băng cho mỗi thính
     // Loadout quick-switch window
     LOADOUT_WINDOW_S: 10,
     // Netcode & Lag Compensation
-    NET_STATE_INTERVAL_MS: 45,
+    NET_STATE_INTERVAL_MS: 50,
     HIT_LAG_TOLERANCE_M: 1.15,      // Dung sai vị trí lịch sử cho client ping 40-120ms
     // Graphics quality budgets
     QUALITY: {
@@ -1685,6 +1685,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   function detonateGrenade(g) {
     scene.remove(g.mesh);
     const pt = g.pos.clone();
+    const blastEventId=`grenade-${state.matchId}-${state.roundId}-${g.ownerSlot}-${++state.netSeq}-${Math.round(pt.x*10)}-${Math.round(pt.z*10)}`;
     state.blast = pt;
     if (g.kind === 'he') {
       sfxExplosion();
@@ -1698,7 +1699,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         const canHit = (g.ownerSlot === state.localSlot) || !isAlly(g.ownerSlot, state.localSlot);
         if (canHit && !(state.netMode === 'multi' && !state.isHost)) {
           const dmg = explosionDamage(myDist, 9.0, 180);
-          if (dmg > 4) { applyDamageToSlot(state.localSlot, dmg, false, 'LỰU ĐẠN', g.ownerSlot); broadcastNet({type:'hit',targetSlot:state.localSlot,dmg,wep:'LỰU ĐẠN',attackerSlot:g.ownerSlot}); }
+          if (dmg > 4 && !dz10Protected(state.localSlot)) { broadcastNet({type:'hit',targetSlot:state.localSlot,dmg,isHead:false,wep:'LỰU ĐẠN',attackerSlot:g.ownerSlot,eventId:`${blastEventId}-${state.localSlot}`,blast:[pt.x,pt.y,pt.z]}); applyDamageToSlot(state.localSlot, dmg, false, 'LỰU ĐẠN', g.ownerSlot); }
         }
       }
       // Damage check against bots (host/bot mode authoritative)
@@ -1710,7 +1711,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
           const dist = new THREE.Vector3(s.pos.x, 1.0, s.pos.z).distanceTo(pt);
           if (dist < 9.0) {
             const dmg = explosionDamage(dist, 9.0, 180);
-            if (dmg > 4) { applyDamageToSlot(i, dmg, false, 'LỰU ĐẠN', g.ownerSlot); broadcastNet({type:'hit',targetSlot:i,dmg,wep:'LỰU ĐẠN',attackerSlot:g.ownerSlot}); }
+            if (dmg > 4 && !dz10Protected(i)) { broadcastNet({type:'hit',targetSlot:i,dmg,isHead:false,wep:'LỰU ĐẠN',attackerSlot:g.ownerSlot,eventId:`${blastEventId}-${i}`,blast:[pt.x,pt.y,pt.z]}); applyDamageToSlot(i, dmg, false, 'LỰU ĐẠN', g.ownerSlot); }
           }
         }
       }
@@ -1757,27 +1758,27 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       sfxExplosion();
       boom(center);
       // Thùng nổ có sức nổ nhỏ hơn lựu đạn một chút, nhưng vẫn nguy hiểm sát tâm.
-      const radius = 8.5, maxDamage = 200;
+      const radius = 10.5, maxDamage = 225;
       const authoritative = state.netMode !== 'multi' || state.isHost;
       if (authoritative && !remoteVisual) {
         state.blast = center.clone();
         for (let i = 0; i < state.slots.length; i++) {
           const target = state.slots[i];
-          if (!target.on || !target.alive || !inMode(i)) continue;
+          if (!target.on || !target.alive || !inMode(i) || dz10Protected(i)) continue;
           // Giữ quy tắc không gây sát thương đồng đội; người kích hoạt vẫn có thể tự dính nổ.
           if (ownerSlot >= 0 && i !== ownerSlot && isAlly(ownerSlot, i)) continue;
           const d = new THREE.Vector3(target.pos.x, 1.0, target.pos.z).distanceTo(center);
           const dmg = explosionDamage(d, radius, maxDamage);
           if (dmg <= 0) continue;
-          applyDamageToSlot(i, dmg, false, 'THÙNG NỔ', ownerSlot);
           if (state.netMode === 'multi') {
-            broadcastNet({ type:'hit', targetSlot:i, dmg, isHead:false, wep:'THÙNG NỔ', attackerSlot:ownerSlot });
+            broadcastNet({ type:'hit', targetSlot:i, dmg, isHead:false, wep:'THÙNG NỔ', attackerSlot:ownerSlot, eventId:`barrel-${state.matchId}-${state.roundId}-${b.id}-${i}`, blast:[center.x,center.y,center.z] });
           }
+          applyDamageToSlot(i, dmg, false, 'THÙNG NỔ', ownerSlot);
         }
       }
       // Kích nổ dây chuyền các thùng nổ/khói nằm đủ gần.
       for (const other of barrels) {
-        if (other.active && other.id !== b.id && Math.hypot(other.x - b.x, other.z - b.z) < 4.8) {
+        if (other.active && other.id !== b.id && Math.hypot(other.x - b.x, other.z - b.z) < 6.2) {
           triggerBarrel(other.id, ownerSlot, remoteVisual);
         }
       }
@@ -1955,6 +1956,17 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     }
     const hits = ray.intersectObjects([...activeMeshes, ...bulletTargets], false);
     let endPt = origin.clone().addScaledVector(dir, 85);
+    let dz10RequestSent=false;
+    const dz10SendShotRequest=(hintSlot=-1,hintHead=false)=>{
+      if(state.netMode!=='multi'||state.isHost||dz10RequestSent)return;
+      const shotId=++state.netSeq,rayDir=dir.clone().normalize(),pendingNow=Date.now();
+      state._dz10PendingHitMarkers=state._dz10PendingHitMarkers||Object.create(null);
+      for(const [k,v] of Object.entries(state._dz10PendingHitMarkers))if(pendingNow-finite(v.at,pendingNow)>DZ10.HIT_ACK_TIMEOUT_MS)delete state._dz10PendingHitMarkers[k];
+      state._dz10PendingHitMarkers[String(shotId)]={head:!!hintHead,at:pendingNow};
+      broadcastNet({type:'hitRequest',targetSlot:hintSlot,weaponIdx:state.weaponIdx,shotId,
+        rayFrom:[origin.x,origin.y,origin.z],rayDir:[rayDir.x,rayDir.y,rayDir.z],clientNow:pendingNow,pingMs:finite(state.pingMs,0)});
+      dz10RequestSent=true;
+    };
 
     if (hits.length > 0) {
       const h = hits[0];
@@ -1964,13 +1976,14 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         const isHead = h.object.userData.part === 'head';
         const dmg = Math.round(w.damage * (isHead ? w.headMult : 1));
         spawnImpact(h.point, isHead ? 0xff2e3d : 0xd93838, isHead ? 10 : 6);
-        showHitmarker(isHead); if(isHead)sfxHeadshot();else sfxHit(false);
         if (state.netMode === 'multi' && !state.isHost) {
-          // Client chỉ gửi yêu cầu; host xác thực slot/weapon và phát kết quả HP cuối cùng.
-          broadcastNet({ type:'hitRequest', targetSlot, dmg, isHead, weaponIdx:state.weaponIdx, wep:w.short, shotId:++state.netSeq });
-        } else {
+          // Every client shot is validated against host-side history; local hitboxes are only a prediction.
+          dz10SendShotRequest(targetSlot,isHead);
+        } else if (!dz10Protected(targetSlot)) {
+          showHitmarker(isHead); if(isHead)sfxHeadshot();else sfxHit(false);
+          const eventId=`hostshot-${state.matchId}-${state.roundId}-${++state.netSeq}`;
+          if (state.netMode === 'multi') broadcastNet({ type:'hit', targetSlot, dmg, isHead, wep:w.short, attackerSlot:state.localSlot, eventId });
           applyDamageToSlot(targetSlot, dmg, isHead, w.short, state.localSlot);
-          if (state.netMode === 'multi') broadcastNet({ type:'hit', targetSlot, dmg, isHead, wep:w.short, attackerSlot:state.localSlot });
         }
       } else if (h.object.userData && h.object.userData.barrelRef) {
         const barrel = h.object.userData.barrelRef;
@@ -1987,6 +2000,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         const m = h.object.material; sfxImpact(h.object === ground ? 'dirt' : m === crateMat ? 'wood' : m.metalness > .3 || m.side === THREE.DoubleSide ? 'metal' : 'stone');
       }
     }
+    if(hits.length===0&&state.netMode==='multi'&&!state.isHost)dz10SendShotRequest(-1,false);
 
     const muzzleW = new THREE.Vector3(0.18, -0.14, -0.6).applyMatrix4(camera.matrixWorld);
     spawnTracer(muzzleW, endPt, w.isSniper ? 0xffffff : 0xffe49e);
@@ -2031,7 +2045,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
 
     if (s.hp <= 0) {
       s.alive = false; s.d = (s.d||0) + 1;
-      const boomKill = wepShort === 'LỰU ĐẠN' && state.blast, src = boomKill ? state.blast : state.slots[attackerSlot]?.pos;
+      const boomKill = ['LỰU ĐẠN','THÙNG NỔ','MORTAR','REDZONE','MORTAR WAVE'].includes(String(wepShort||'')) && state.blast, src = boomKill ? state.blast : state.slots[attackerSlot]?.pos;
       const push = src ? s.pos.clone().sub(src).setY(0).normalize().multiplyScalar(boomKill ? 6 : 1.2) : new THREE.Vector3();
       const body = playerMeshes[targetSlot].group; body.position.copy(s.pos); body.rotation.order = 'YXZ'; body.rotation.y = s.yaw; body.visible = true;
       s.dead = { t:0, v:push.setY(boomKill ? 8 : 0), spin: boomKill ? 7 : 0 };
@@ -2207,6 +2221,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     for (let i = 0; i < 8; i++) {
       const b = state.slots[i];
       if (!b.isBot || !b.alive) continue;
+      if (finite(b.freezeUntil,0)>dz10NetNow()) continue;
 
       const eye = new THREE.Vector3(b.pos.x, finite(b.pos.y,0)+1.6, b.pos.z);
       // Find nearest visible enemy
@@ -2274,7 +2289,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       };
       const botEyeForResolve=new THREE.Vector3(b.pos.x,Math.max(0,finite(b.pos.y,0))+1.6,b.pos.z);
       if(dz4ResolveActorOverlap(botEyeForResolve,.48,1.6,'bot-'+i)){b.pos.x=botEyeForResolve.x;b.pos.z=botEyeForResolve.z;}
-      const botZoneSpeed=speed*getZoneSpeedMultiplier(b.pos.x,b.pos.z);
+      const botFreezeSlow=finite(b.freezeSlowUntil,0)>dz10NetNow()?DZ10.FREEZE_SLOW_MULT:1; const botZoneSpeed=speed*getZoneSpeedMultiplier(b.pos.x,b.pos.z)*botFreezeSlow;
       const movedX=botMoveAxis('x',moveDir.x*botZoneSpeed*dt);
       const movedZ=botMoveAxis('z',moveDir.z*botZoneSpeed*dt);
       if(movedX||movedZ)b.walkPhase+=dt*speed*2.4;
@@ -2292,11 +2307,12 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         setTimeout(() => { playerMeshes[i].muzzle.visible = false; }, 55);
         spawnTracer(new THREE.Vector3(b.pos.x, finite(b.pos.y,0)+1.35, b.pos.z), bestTarget.pos.clone().add(new THREE.Vector3((Math.random()-0.5)*1.2, finite(bestTarget.pos.y,0)+1.4+(Math.random()-0.5)*0.8, (Math.random()-0.5)*1.2)), 0xff9a66);
 
-        if (Math.random() < hitChance) {
+        if (Math.random() < hitChance && !dz10Protected(bestTarget.idx)) {
           const isHead = Math.random() < (diff === 'hard' ? 0.22 : 0.1);
           const dmg = isHead ? 42 : 18;
+          const eventId=`botshot-${state.matchId}-${state.roundId}-${i}-${++state.netSeq}`;
+          if (state.netMode === 'multi') broadcastNet({ type: 'hit', targetSlot: bestTarget.idx, dmg, isHead, wep: 'AKM', attackerSlot: i, eventId });
           applyDamageToSlot(bestTarget.idx, dmg, isHead, 'AKM', i);
-          if (state.netMode === 'multi') broadcastNet({ type: 'hit', targetSlot: bestTarget.idx, dmg, isHead, wep: 'AKM', attackerSlot: i });
         }
       }
     }
@@ -2429,6 +2445,11 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     if (!s.netPosValid) s.pos.copy(s.netTarget);
     s.netPosValid = true;
     s.yaw = finite(data.yaw, s.yaw);
+    s.pitch = finite(data.pitch, s.pitch);
+    if(Array.isArray(data.ammo))s.ammo=data.ammo.slice(0,3).map((v,i)=>Math.max(0,Math.min(WEAPONS[i]?.magSize??999,finite(v,0))));
+    if(Array.isArray(data.reserve))s.reserve=data.reserve.slice(0,3).map(v=>Math.max(0,Math.min(999,finite(v,0))));
+    if(data.utils&&typeof data.utils==='object')s.utils=Object.assign({},data.utils);
+    if(Number.isInteger(Number(data.weaponIdx)))s.weaponIdx=Math.max(0,Math.min(WEAPONS.length-1,Number(data.weaponIdx)));
     s.crouching = !!data.crouch;
     if (typeof data.alive === 'boolean') s.alive = data.alive;
     if (data.moving) s.walkPhase += 0.24;
@@ -2469,7 +2490,12 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         y:Math.max(0,Math.min(3.75,finite(data.y,state.slots[ownedSlot].pos.y))),
         z:finite(data.z, state.slots[ownedSlot].pos.z),
         yaw:finite(data.yaw, state.slots[ownedSlot].yaw),
-        crouch:!!data.crouch, moving:!!data.moving, alive:state.slots[ownedSlot].alive
+        pitch:finite(data.pitch,state.slots[ownedSlot].pitch),
+        crouch:!!data.crouch, moving:!!data.moving, alive:state.slots[ownedSlot].alive,
+        ammo:Array.isArray(data.ammo)?data.ammo.slice(0,3):undefined,
+        reserve:Array.isArray(data.reserve)?data.reserve.slice(0,3):undefined,
+        utils:data.utils&&typeof data.utils==='object'?Object.assign({},data.utils):undefined,
+        weaponIdx:Number.isInteger(Number(data.weaponIdx))?Math.max(0,Math.min(WEAPONS.length-1,Number(data.weaponIdx))):state.slots[ownedSlot].weaponIdx
       };
       applyRemoteState(normalized);
       broadcastNet(normalized, fromPeerId);
@@ -2783,17 +2809,11 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   }
   const comp = el('compass').getContext('2d');
   let lastYaw = 0, lastPitch = 0;
-  const JUMP_PAD = { VELOCITY: 9.6, RADIUS: 1.1, SPOTS: [[-13,0],[13,0]] };
   const AUTO_FPS = { MIN: 38, WINDOW_S: 6 };
-  const padGeo = new THREE.CylinderGeometry(JUMP_PAD.RADIUS, JUMP_PAD.RADIUS, .08, 24), padMat = new THREE.MeshBasicMaterial({ color:0x35e0ff, transparent:true, opacity:.7 });
-  JUMP_PAD.SPOTS.forEach(([x,z]) => { const m = new THREE.Mesh(padGeo, padMat); m.position.set(x,.05,z); scene.add(m); });
   let fpsTime = 0, fpsFrames = 0, fpsLast = performance.now();
   function extraTick() {
     const now = performance.now(), real = (now - fpsLast) / 1000; fpsLast = now;
     if (!state.playing || document.hidden || real > .5) { fpsTime = fpsFrames = 0; return; }
-    if (state.alive && state.roundActive && state.onGround && (state.floorY || 0) < .2 && JUMP_PAD.SPOTS.some(([x,z]) => Math.hypot(state.pos.x-x, state.pos.z-z) < JUMP_PAD.RADIUS)) {
-      state.vel.y = JUMP_PAD.VELOCITY; state.onGround = false; playTone(260, 900, .22, 'sine', .2);
-    }
     fpsTime += real; fpsFrames++;
     if (fpsTime < AUTO_FPS.WINDOW_S) return;
     if (fpsFrames / fpsTime < AUTO_FPS.MIN && state.gfxQuality !== 'low') applyGraphicsQuality(state.gfxQuality === 'high' ? 'medium' : 'low');
@@ -2911,7 +2931,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   const NET_HANDSHAKE_TIMEOUT = 14000;
   const NET_GRACE_MS = 75000;
   const NET_MAX_RETRIES = 8;
-  const ROUND_INTERMISSION_MS = 3000;
+  const ROUND_INTERMISSION_MS = 7000;
 
   // Mỗi gói có room/match/round token. Gói cũ hoặc đến nhầm phòng sẽ bị bỏ qua.
   function makeNetPacket(payload) {
@@ -2948,7 +2968,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       id:i, name:p.name, team:p.team, on:!!p.on, isBot:!!p.isBot,
       hp:finite(p.hp,100), ap:finite(p.ap,50), alive:!!p.alive,
       x:finite(p.pos && p.pos.x), y:finite(p.pos && p.pos.y), z:finite(p.pos && p.pos.z), yaw:finite(p.yaw),
-      crouch:!!p.crouching, k:p.k||0, d:p.d||0, a:p.a||0,
+      crouch:!!p.crouching, pitch:finite(p.pitch,0), freezeUntil:finite(p.freezeUntil,0), freezeSlowUntil:finite(p.freezeSlowUntil,0), k:p.k||0, d:p.d||0, a:p.a||0,
       peerId:p.peerId || null, ammo:Array.isArray(p.ammo)?p.ammo.slice(0,3):null, reserve:Array.isArray(p.reserve)?p.reserve.slice(0,3):null, utils:p.utils?Object.assign({},p.utils):null, weaponIdx:finite(p.weaponIdx,0)
     }));
   }
@@ -2984,7 +3004,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       s.alive = !!p.alive; s.k = finite(p.k, s.k||0); s.d = finite(p.d, s.d||0); s.a = finite(p.a, s.a||0);
       s.pos.set(finite(p.x,s.pos.x), Math.max(0,Math.min(3.75,finite(p.y,0))), finite(p.z,s.pos.z));
       s.netTarget.copy(s.pos); s.netPosValid = true;
-      s.yaw = finite(p.yaw,s.yaw); s.crouching = !!p.crouch;
+      s.yaw = finite(p.yaw,s.yaw); s.pitch=finite(p.pitch,s.pitch); s.freezeUntil=finite(p.freezeUntil,0); s.freezeSlowUntil=finite(p.freezeSlowUntil,0); s.crouching = !!p.crouch;
       if(Array.isArray(p.ammo))s.ammo=p.ammo.slice(0,3);
       if(Array.isArray(p.reserve))s.reserve=p.reserve.slice(0,3);
       if(p.utils)s.utils=Object.assign({},p.utils);
@@ -3976,10 +3996,10 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     boom(center);sfxExplosion();showEventBanner('REDZONE — PHÁO KÍCH!',2200);
     if(state.netMode==='multi'&&!state.isHost)return;
     for(let i=0;i<8;i++){
-      const p=state.slots[i];if(!p.on||!inMode(i)||!p.alive)continue;
+      const p=state.slots[i];if(!p.on||!inMode(i)||!p.alive||dz10Protected(i))continue;
       const dist=Math.hypot(p.pos.x-ev.center.x,p.pos.z-ev.center.z);
       const dmg=explosionDamage(dist,ev.radius,240);
-      if(dmg>0){applyDamageToSlot(i,dmg,false,'REDZONE',-1);if(state.netMode==='multi')broadcastNet({type:'hit',targetSlot:i,dmg,isHead:false,wep:'REDZONE',attackerSlot:-1,eventId:`${ev.eventId}-player-${i}`});}
+      if(dmg>0&&!dz10Protected(i)){if(state.netMode==='multi')broadcastNet({type:'hit',targetSlot:i,dmg,isHead:false,wep:'REDZONE',attackerSlot:-1,eventId:`${ev.eventId}-player-${i}`,blast:[ev.center.x,.62,ev.center.z]});applyDamageToSlot(i,dmg,false,'REDZONE',-1);}
     }
     if(state.netMode==='multi')broadcastNet({type:'redzoneStrike',center:[ev.center.x,ev.center.z],eventId:ev.eventId});
   }
@@ -4462,7 +4482,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       if (state.utilCooldown > 0) state.utilCooldown -= dt;
 
       if (state.alive) {
-        state.crouching = !!(state.keys.ControlLeft || state.keys.ControlRight || state.keys.KeyC);
+        state.crouching = !!state.keys.KeyC;
         state.walking = !!(state.keys.ShiftLeft || state.keys.ShiftRight);
         const targetEye = state.crouching ? CROUCH_EYE_HEIGHT : PLAYER_EYE_HEIGHT;
 
@@ -4472,8 +4492,10 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         if (state.keys.KeyD || state.keys.ArrowRight) r += 1;
         if (state.keys.KeyA || state.keys.ArrowLeft) r -= 1;
         f -= state.touchMove.y; r += state.touchMove.x;
+        const dz10LocalNow=dz10NetNow(), dz10LocalSlot=state.slots[state.localSlot];
+        if(dz10LocalNow<finite(state.dz10MoveLockUntil,0) || finite(dz10LocalSlot&&dz10LocalSlot.freezeUntil,0)>dz10LocalNow){ f=0; r=0; state.vel.x=0; state.vel.z=0; }
 
-        const baseMoveSpeed = state.crouching ? 3.2 : state.walking ? 3.6 : (state.ads ? 4.2 : 6.5);
+        const baseMoveSpeed = (state.crouching ? 3.2 : state.walking ? 3.6 : (state.ads ? 4.2 : 6.5)) * (finite(dz10LocalSlot&&dz10LocalSlot.freezeSlowUntil,0)>dz10LocalNow?DZ10.FREEZE_SLOW_MULT:1);
         const moveSpeed = baseMoveSpeed * getZoneSpeedMultiplier(state.pos.x, state.pos.z);
         const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
         const wx = -sin * f + cos * r, wz = -cos * f - sin * r;
@@ -4481,7 +4503,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         state.vel.x += ((wl > 0 ? wx / wl * moveSpeed : 0) - state.vel.x) * Math.min(1, dt * 14);
         state.vel.z += ((wl > 0 ? wz / wl * moveSpeed : 0) - state.vel.z) * Math.min(1, dt * 14);
 
-        if (state.keys.Space && state.onGround) { state.vel.y = dz4IsLowG() ? DZ4_LOWG_JUMP_VELOCITY : 6.2; state.onGround = false; }
+        if (state.keys.Space && state.onGround && dz10NetNow() >= finite(state.dz10MoveLockUntil,0)) { state.vel.y = dz4IsLowG() ? DZ4_LOWG_JUMP_VELOCITY : 6.2; state.onGround = false; }
         state.vel.y -= (dz4IsLowG() ? DZ4_LOWG_GRAVITY : 16.5) * dt;
 
         const tryMoveAxis = (axis, amount) => {
@@ -4561,7 +4583,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         gunGroup.rotation.y = state.weaponSwap > 0 ? Math.sin((1 - state.weaponSwap / 0.26) * Math.PI) * 0.10 : 0;
         gunGroup.visible = !(state.ads && w.isSniper);
 
-        if (state.netMode === 'multi' && now - state.lastNetSend > 45) {
+        if (state.netMode === 'multi' && now - state.lastNetSend > BALANCE.NET_STATE_INTERVAL_MS) {
           state.lastNetSend = now;
           const localSlotState=state.slots[state.localSlot];
           localSlotState.ammo=state.ammo.slice();localSlotState.reserve=state.reserve.slice();localSlotState.utils=Object.assign({},state.utils);localSlotState.weaponIdx=state.weaponIdx;
@@ -4644,7 +4666,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         g.rotation.x = 0;
         // Nội suy vị trí remote để triệt rung do gói tin đến không đều.
         if (i !== state.localSlot && s.netPosValid) {
-          const lerpAlpha = 1 - Math.exp(-dt * 18);
+          const lerpAlpha = 1 - Math.exp(-dt * 12);
           s.pos.lerp(s.netTarget, lerpAlpha);
         }
         const stepN = Math.floor(s.walkPhase / Math.PI);
@@ -4927,6 +4949,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     if(!state.roundActive)return;
     for(let i=0;i<8;i++){
       const p=state.slots[i];if(!p.on||!inMode(i)||!p.alive)continue;
+      if(dz10Protected(i))continue; // Spawn protection also suppresses direct-HP Decay updates.
       const inside=dzZoneAt(p.pos.x,p.pos.z,'decay');
       let track=dzDecayTrack[i];
       if(inside){
@@ -4938,10 +4961,8 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         const target=Math.max(1,track.startHp-(track.startHp-1)*ratio);
         if(p.hp>target)p.hp=Math.max(1,target);
       }else if(track){
-        if(!track.leftAt)track.leftAt=netNow;
-        if(p.hitFlash>0)track.lastHitAt=netNow;
-        if(netNow-track.leftAt>=1800&&netNow-track.lastHitAt>=2600)p.hp=Math.min(100,p.hp+7*dt);
-        if(p.hp>=99.9)delete dzDecayTrack[i];
+        // Decay is permanent for the current HP value: leaving the zone never heals or restores pre-zone HP.
+        delete dzDecayTrack[i];
       }
       if(i===state.localSlot){state.hp=p.hp;state.ap=p.ap;}
     }
@@ -4967,7 +4988,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
           if(Math.hypot(p.pos.x-dzAirdrop.x,p.pos.z-dzAirdrop.z)<2.15){
             p.specialAmmo=1;const pickedId=dzAirdrop.id;dzRemoveAirdrop();
             if(state.netMode==='multi')broadcastNet({type:'airdropPicked',slot:i,amount:1,id:pickedId});
-            if(i===state.localSlot){showEventBanner('ĐÃ NHẶT BAZOOKA — NHẤN X ĐỂ SỬ DỤNG',2600);dzUpdateSpecialHud();}
+            if(i===state.localSlot){showEventBanner('ĐÃ NHẶT LỰU ĐẠN ĐÓNG BĂNG — NHẤN X ĐỂ SỬ DỤNG',2600);dzUpdateSpecialHud();}
             break;
           }
         }
@@ -6025,9 +6046,9 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       const p=state.slots[i];if(!p.on||!inMode(i)||!p.alive)continue;
       const target=new THREE.Vector3(p.pos.x,finite(p.pos.y,0)+1.0,p.pos.z);
       const dist=target.distanceTo(center);
-      if(dist>DZ4_MORTAR_RADIUS||!hasLineOfSight(center,target))continue;
+      if(dist>DZ4_MORTAR_RADIUS||!hasLineOfSight(center,target)||dz10Protected(i))continue;
       const dmg=explosionDamage(dist,DZ4_MORTAR_RADIUS,DZ4_MORTAR_MAX_DAMAGE);
-      if(dmg>0){applyDamageToSlot(i,dmg,false,'MORTAR',-1);if(state.netMode==='multi')broadcastNet({type:'hit',targetSlot:i,dmg,isHead:false,wep:'MORTAR',attackerSlot:-1,eventId:`${eventId}-slot-${i}`});}
+      if(dmg>0){if(state.netMode==='multi')broadcastNet({type:'hit',targetSlot:i,dmg,isHead:false,wep:'MORTAR',attackerSlot:-1,eventId:`${eventId}-slot-${i}`,blast:[center.x,center.y,center.z]});state._dz10ApplyingAuthoritativeDamage=true;try{applyDamageToSlot(i,dmg,false,'MORTAR',-1);}finally{state._dz10ApplyingAuthoritativeDamage=false;}}
     }
     if(state.netMode==='multi')broadcastNet({type:'dz4MortarImpact',eventId,x:strike.x,z:strike.z});
   }
@@ -6039,10 +6060,10 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
       if((state.netMode!=='multi'||state.isHost)&&state.roundActive&&now>=finite(ev.nextDamageAt,now+999)){
         ev.nextDamageAt=now+DZ4_HAZARD_TICK_MS;
         for(let i=0;i<state.slots.length;i++){
-          const p=state.slots[i];if(!p.on||!inMode(i)||!p.alive)continue;
+          const p=state.slots[i];if(!p.on||!inMode(i)||!p.alive||dz10Protected(i))continue;
           if(Math.hypot(p.pos.x-ev.center.x,p.pos.z-ev.center.z)<=ev.radius)continue;
-          applyDamageToSlot(i,DZ4_HAZARD_DAMAGE,false,'HAZARD',-1);
           if(state.netMode==='multi')broadcastNet({type:'hit',targetSlot:i,dmg:DZ4_HAZARD_DAMAGE,isHead:false,wep:'HAZARD',attackerSlot:-1,eventId:`${ev.id}-tick-${Math.floor(now/DZ4_HAZARD_TICK_MS)}-${i}`});
+          state._dz10ApplyingAuthoritativeDamage=true;try{applyDamageToSlot(i,DZ4_HAZARD_DAMAGE,false,'HAZARD',-1);}finally{state._dz10ApplyingAuthoritativeDamage=false;}
         }
       }
     }else if(ev.type==='dz4_mortar'){
@@ -6715,7 +6736,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         if (prevAmmo[i] === 0 && finite(state.slots[i].specialAmmo, 0) === 1) {
           state.slots[i].specialAmmo = BALANCE.FFA_AIRDROP_AMMO;
           state.slots[i].ap = Math.min(100, (state.slots[i].ap || 0) + 25);
-          if (i === state.localSlot) { state.ap = state.slots[i].ap; showEventBanner('🔥 HOT WEAPON: BAZOOKA ×2 + 25 GIÁP!', 2600); updateHud(); dzUpdateSpecialHud(); }
+          if (i === state.localSlot) { state.ap = state.slots[i].ap; showEventBanner('🔥 HOT WEAPON: LỰU ĐẠN ĐÓNG BĂNG ×1 + 25 GIÁP!', 2600); updateHud(); dzUpdateSpecialHud(); }
           if (state.netMode === 'multi') broadcastNet({ type: 'specialAmmo', slot: i, amount: BALANCE.FFA_AIRDROP_AMMO });
         }
       }
@@ -6770,8 +6791,605 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     return v7OldStartNextEvent(netNow);
   };
 
+
+  // ======================================================================
+  // DUEL ZONE v11 — AUDIT FIX PACK (protocol 2, additive state only)
+  // TURN credentials script and peerOptions() intentionally remain untouched.
+  // ======================================================================
+  const DZ10 = Object.freeze({
+    VERSION:'v11.0',
+    SPAWN_INVULNERABLE_MS:8000,
+    SPAWN_MOVE_LOCK_MS:5000,
+    ROUND_INTERMISSION_MS:7000,
+    RECON_MS:5000,
+    RED_WAVE_WARNING_MS:1850,
+    RED_WAVE_COUNT:4,
+    RED_WAVE_RADIUS:4.6,
+    RED_WAVE_DAMAGE:62,
+    EVENT_GAP_MIN_MS:17000,
+    EVENT_GAP_MAX_MS:33000,
+    FREEZE_AOE_RADIUS:5.8,
+    FREEZE_DURATION_MS:1900,
+    FREEZE_SLOW_MS:4200,
+    FREEZE_SLOW_MULT:0.42,
+    BAZOOKA_REMOVED:true,
+    BARREL_RADIUS:10.5,
+    BARREL_DAMAGE:225,
+    BARREL_CHAIN_RADIUS:6.2,
+    HIT_HISTORY_MS:650,
+    HIT_LAG_MAX_MS:220,
+    HIT_RAY_TOLERANCE:1.18,
+    HIT_ORIGIN_TOLERANCE:4.5,
+    HIT_ACK_TIMEOUT_MS:1800,
+    WEATHER_SPECIAL_MS:20000,
+    WEATHER_SLOW_MULT:0.78,
+    NET_INTERVAL_MS:50,
+    MAX_FREEZE_VFX:6
+  });
+  function dz10NetNow(){return Date.now()+(state.netMode==='multi'?finite(state.hostTimeOffset,0):0);}
+  function dz10Host(){return state.netMode!=='multi'||state.isHost;}
+
+  // 1) Remove the obsolete jump pads completely (visuals + per-frame trigger).
+  if (Array.isArray(v7JumpPads)) {
+    const padMaterials=new Set();
+    for (const pad of v7JumpPads) if (pad && pad.group) {
+      scene.remove(pad.group);
+      pad.group.traverse(obj=>{if(obj.isMesh&&obj.material)for(const m of (Array.isArray(obj.material)?obj.material:[obj.material]))padMaterials.add(m);});
+    }
+    padMaterials.forEach(m=>m.dispose());
+    v7JumpPads.length=0;
+  }
+  if(v7PadBaseGeo&&v7PadBaseGeo.dispose)v7PadBaseGeo.dispose();
+  if(v7PadRingGeo&&v7PadRingGeo.dispose)v7PadRingGeo.dispose();
+  v7UpdateJumpPads=function(){state.jumpPadCd=0;};
+  state.jumpPadCd=0;
+  BALANCE.JUMP_PAD_VEL_Y=0; BALANCE.JUMP_PAD_COOLDOWN=0;
+
+  // 2) Remove the two bridge shutters, their colliders, raycast meshes and UI.
+  if (Array.isArray(v7Doors)) {
+    for (const door of v7Doors) {
+      if (door.mesh) scene.remove(door.mesh);
+      if (door.col) { const ix=colliders.indexOf(door.col); if(ix>=0)colliders.splice(ix,1); }
+      if (door.mesh) { const bi=bulletTargets.indexOf(door.mesh); if(bi>=0)bulletTargets.splice(bi,1); }
+    }
+    v7Doors.length=0;
+  }
+  for(let i=colliders.length-1;i>=0;i--) if(Number.isInteger(colliders[i].v7DoorId)) colliders.splice(i,1);
+  v7TryToggleNearestDoor=function(){}; v7UpdateDoors=function(){};
+  if(elDoorPrompt)elDoorPrompt.remove();
+  const dz10DoorCss=document.getElementById('v7-door-prompt'); if(dz10DoorCss)dz10DoorCss.remove();
+  document.querySelectorAll('[data-door-prompt]').forEach(n=>n.remove());
+
+  // 3) Remove Bounty entirely; sound radar and normal killfeed remain available.
+  dz2Bounty=null;
+  if(dz2BountyEl){dz2BountyEl.textContent='';dz2BountyEl.style.display='none';dz2BountyEl.remove();}
+  const dz10BountyNode=document.getElementById('dz2-bounty'); if(dz10BountyNode)dz10BountyNode.remove();
+  dz2UpdateBounty=function(){dz2Bounty=null;};
+  dz2UpdateBountyUI=function(){};
+  dz2ApplyBounty=function(){dz2Bounty=null;};
+
+  // 4) Replace legacy EMP visuals with a distinct, host-authoritative 5s Recon event.
+  if(typeof dz4EmpOverlay!=='undefined'&&dz4EmpOverlay){dz4EmpOverlay.style.display='none';dz4EmpOverlay.remove();}
+  if(typeof dz3EmpEl!=='undefined'&&dz3EmpEl){dz3EmpEl.style.display='none';dz3EmpEl.remove();}
+  beginEmp=function(){if(typeof dz4EmpOverlay!=='undefined'&&dz4EmpOverlay)dz4EmpOverlay.style.display='none';};
+  endEmp=function(){if(typeof dz4EmpOverlay!=='undefined'&&dz4EmpOverlay)dz4EmpOverlay.style.display='none';};
+
+  // 5) Small, bounded weather overlay: CSS-only, no per-frame particles or geometry allocation.
+  const dz10Weather=document.createElement('div');
+  dz10Weather.id='dz10-weather-overlay';
+  dz10Weather.style.cssText='position:fixed;inset:0;z-index:14;display:none;pointer-events:none;opacity:.52;mix-blend-mode:screen;transition:opacity .2s;background-size:180px 180px;';
+  document.body.appendChild(dz10Weather);
+  const dz10WeatherStyle=document.createElement('style');
+  dz10WeatherStyle.textContent=`
+    #dz10-weather-overlay[data-kind="dz4_rain"]{background-image:repeating-linear-gradient(104deg,transparent 0 12px,rgba(170,210,255,.24) 13px 14px,transparent 15px 26px);animation:dz10Rain .34s linear infinite;opacity:.42}
+    #dz10-weather-overlay[data-kind="dz4_thunder"],#dz10-weather-overlay[data-kind="dz4_storm"]{background-image:repeating-linear-gradient(108deg,transparent 0 15px,rgba(180,210,255,.24) 16px 18px,transparent 19px 32px),linear-gradient(180deg,rgba(10,20,36,.12),rgba(2,8,18,.24));animation:dz10Rain .28s linear infinite;opacity:.62}
+    #dz10-weather-overlay[data-kind="dz4_sandstorm"],#dz10-weather-overlay[data-kind="dz4_wind"]{background-image:repeating-linear-gradient(170deg,transparent 0 22px,rgba(223,190,132,.23) 23px 25px,transparent 26px 45px);animation:dz10Sand .5s linear infinite;opacity:.62}
+    #dz10-weather-overlay[data-kind="dz4_snowstorm"]{background-image:radial-gradient(circle,rgba(235,248,255,.8) 1px,transparent 2px),radial-gradient(circle,rgba(210,238,255,.5) 1px,transparent 2px);background-size:34px 34px,57px 57px;animation:dz10Snow 1.7s linear infinite;opacity:.62}
+    #dz10-weather-overlay[data-kind="dz4_thunder"].flash{background-color:rgba(205,225,255,.28);opacity:.9}
+    @keyframes dz10Rain{from{background-position:0 0}to{background-position:-42px 120px}}
+    @keyframes dz10Sand{from{background-position:0 0}to{background-position:180px 28px}}
+    @keyframes dz10Snow{from{background-position:0 -30px,15px -50px}to{background-position:-35px 120px,45px 100px}}
+    #dz10-freeze-status{position:fixed;top:48%;left:50%;transform:translate(-50%,-50%);z-index:51;display:none;padding:7px 13px;border:1px solid rgba(140,220,255,.5);border-radius:8px;background:rgba(5,22,36,.72);color:#dff7ff;font:900 11px system-ui;letter-spacing:1px;pointer-events:none;text-shadow:0 0 10px #3ab8ff}
+  `;
+  document.head.appendChild(dz10WeatherStyle);
+  const dz10FreezeStatus=document.createElement('div');dz10FreezeStatus.id='dz10-freeze-status';dz10FreezeStatus.textContent='ĐÓNG BĂNG';document.body.appendChild(dz10FreezeStatus);
+
+  // 6) Freeze grenade VFX pool: 6 reusable rings/discs; all gameplay status is host authoritative.
+  const dz10FreezeGeo=new THREE.TorusGeometry(1,.055,6,28);
+  const dz10FreezeMat=new THREE.MeshBasicMaterial({color:0x77ddff,transparent:true,opacity:.84,depthWrite:false});
+  const dz10FreezeDiscGeo=new THREE.CircleGeometry(1,32);
+  const dz10FreezeDiscMat=new THREE.MeshBasicMaterial({color:0x61cfff,transparent:true,opacity:.13,side:THREE.DoubleSide,depthWrite:false});
+  const dz10FreezePool=Array.from({length:DZ10.MAX_FREEZE_VFX},()=>{
+    const g=new THREE.Group();const ring=new THREE.Mesh(dz10FreezeGeo,dz10FreezeMat);ring.rotation.x=Math.PI/2;g.add(ring);
+    const disc=new THREE.Mesh(dz10FreezeDiscGeo,dz10FreezeDiscMat);disc.rotation.x=-Math.PI/2;disc.position.y=.018;g.add(disc);
+    g.visible=false;scene.add(g);return {g,ring,disc,until:0,start:0};
+  });
+  function dz10ShowFreeze(data){
+    if(!data||!Number.isFinite(Number(data.x))||!Number.isFinite(Number(data.z)))return;
+    const now=dz10NetNow(),item=dz10FreezePool.find(q=>!q.g.visible)||dz10FreezePool.reduce((a,b)=>a.until<b.until?a:b);
+    item.g.visible=true;item.g.position.set(finite(data.x),.08,finite(data.z));item.start=now;item.until=finite(data.endsAt,now+4000);
+    item.g.scale.setScalar(1);item.ring.material=dz10FreezeMat;item.disc.material=dz10FreezeDiscMat;
+  }
+  function dz10UpdateFreezeVfx(){
+    const now=dz10NetNow();
+    for(const item of dz10FreezePool){if(!item.g.visible)continue;const life=Math.max(0,item.until-now);if(life<=0){item.g.visible=false;continue;}const t=1-life/Math.max(1,item.until-item.start);item.g.scale.setScalar(.75+t*2.3);item.ring.rotation.z+=.018;item.ring.material.opacity=.82*(life/4000);item.disc.material.opacity=.12*(life/4000);}
+    const me=state.slots[state.localSlot],frozen=!!(me&&finite(me.freezeUntil,0)>now);
+    dz10FreezeStatus.style.display=frozen&&state.alive?'block':'none';
+  }
+
+  // 7) Host-selected match clock protection and consistent snapshot fields.
+  state.dz10ProtectionUntil=0;state.dz10MoveLockUntil=0;
+  state._dz10PendingHitMarkers=Object.create(null);
+  state._dz10SeenShots=new Set();state._dz10ShotAt=Object.create(null);
+  state._dz10HitHistory=Array.from({length:8},()=>[]);
+  state._dz10LastEventType='';state._dz10WeatherNextFlash=0;
+  function dz10Protected(slot){return state.roundActive&&dz10NetNow()<finite(state.dz10ProtectionUntil,0);}
+  const dz10OldApplyDamage=applyDamageToSlot;
+  applyDamageToSlot=function(targetSlot,dmg,isHead,wepShort,attackerSlot){
+    if(!state._dz10ApplyingAuthoritativeDamage&&dz10Protected(targetSlot))return false;
+    return dz10OldApplyDamage.apply(this,arguments);
+  };
+  const dz10OldResetRound=resetRound;
+  resetRound=function(){
+    dz10OldResetRound.apply(this,arguments);
+    const now=dz10NetNow();
+    state.dz10ProtectionUntil=now+DZ10.SPAWN_INVULNERABLE_MS;
+    state.dz10MoveLockUntil=now+DZ10.SPAWN_MOVE_LOCK_MS;
+    state._dz10SeenShots.clear();state._dz10SeenHitEvents.clear();state._dz10PendingHitMarkers=Object.create(null);state._dz10ShotAt=Object.create(null);
+    state.slots.forEach(p=>{p.freezeUntil=0;p.freezeSlowUntil=0;});
+    state.eventTimer=DZ10.EVENT_GAP_MIN_MS/1000+Math.random()*(DZ10.EVENT_GAP_MAX_MS-DZ10.EVENT_GAP_MIN_MS)/1000;
+    state._dz10LastEventType='';
+    if(dz10Host()&&state.netMode==='multi')broadcastNet({type:'dz10RoundProtection',matchId:state.matchId,roundId:state.roundId,hostNow:now,protectionUntil:state.dz10ProtectionUntil,moveLockUntil:state.dz10MoveLockUntil});
+    showEventBanner('BẢO HỘ 8s · KHÓA DI CHUYỂN 5s',2100);
+  };
+  const dz10OldLobbyPacket=lobbyPacket;
+  lobbyPacket=function(type,peerId){const p=dz10OldLobbyPacket(type,peerId);p.dz10Protection={until:finite(state.dz10ProtectionUntil,0),moveUntil:finite(state.dz10MoveLockUntil,0)};p.dz10Clock=dz10NetNow();return p;};
+  const dz10OldApplySnapshot=applyFullSnapshot;
+  applyFullSnapshot=function(data){
+    dz10OldApplySnapshot(data);
+    if(data&&data.dz10Protection){if(Number.isFinite(Number(data.dz10Clock)))state.hostTimeOffset=Number(data.dz10Clock)-Date.now();state.dz10ProtectionUntil=finite(data.dz10Protection.until,state.dz10ProtectionUntil);state.dz10MoveLockUntil=finite(data.dz10Protection.moveUntil,state.dz10MoveLockUntil);}
+    if(Array.isArray(data&&data.snapshot))data.snapshot.forEach((p,i)=>{if(state.slots[i]&&p){state.slots[i].freezeUntil=finite(p.freezeUntil,0);state.slots[i].freezeSlowUntil=finite(p.freezeSlowUntil,0);}});
+  };
+  const dz10OldPackSnapshot=packSlotSnapshot;
+  packSlotSnapshot=function(){return dz10OldPackSnapshot().map((p,i)=>Object.assign({},p,{freezeUntil:finite(state.slots[i].freezeUntil,0),freezeSlowUntil:finite(state.slots[i].freezeSlowUntil,0)}));};
+
+  // Movement lock allows camera rotation but removes translational input for the first 5 seconds.
+  // Freeze status is also applied locally for responsiveness; host rejects frozen position updates.
+  const dz10OldUpdateBots=updateBots;
+  updateBots=function(dt){
+    if(state.roundActive&&dz10NetNow()<finite(state.dz10MoveLockUntil,0))return;
+    return dz10OldUpdateBots(dt);
+  };
+  const dz10OldSlideTrigger=v7TriggerSlide;
+  v7TriggerSlide=function(){if(state.roundActive&&dz10NetNow()<finite(state.dz10MoveLockUntil,0))return;return dz10OldSlideTrigger.apply(this,arguments);};
+  const dz10OldZoneSpeed=getZoneSpeedMultiplier;
+  function dz10WeatherMoveMultiplier(){
+    const ev=state.dynamicEvent,now=dz10NetNow();
+    if(!ev||now>=finite(ev.endsAt,0))return 1;
+    if(ev.type==='dz4_sandstorm'||ev.type==='dz4_snowstorm'||ev.type==='dz4_storm')return DZ10.WEATHER_SLOW_MULT;
+    return 1;
+  }
+  getZoneSpeedMultiplier=function(x,z){return dz10OldZoneSpeed(x,z)*dz10WeatherMoveMultiplier();};
+
+  // 8) Replace the old deterministic event cycle with a randomized host schedule.
+  // All shared event payloads remain dz4EventStart/dz4EventEnd (protocol 2).
+  const dz10EventNames={
+    dz4_recon:'RADAR RECON — LỘ VỊ TRÍ ĐỐI THỦ 5s',
+    dz4_redwave:'REDZONE WAVE — NHIỀU CỤM CẢNH BÁO',
+    dz4_rain:'MƯA NẶNG HẠT',dz4_thunder:'MƯA GIÔNG — SẤM SÉT',dz4_storm:'BÃO GIÔNG',
+    dz4_sandstorm:'BÃO CÁT — GIẢM TẦM NHÌN 20s',dz4_snowstorm:'BÃO TUYẾT — GIẢM TẦM NHÌN 20s',
+    dz4_fog:'SƯƠNG MÙ DÀY',dz4_blackout:'BLACKOUT — MẤT ĐIỆN',dz4_lowg:'DỊ THƯỜNG TRỌNG LỰC THẤP',
+    dz4_hazard:'HAZARD ZONE',dz4_mortar:'MORTAR WAVE'
+  };
+  const dz10Durations={
+    dz4_recon:DZ10.RECON_MS,dz4_redwave:9500,dz4_rain:24000,dz4_thunder:19000,dz4_storm:20000,
+    dz4_sandstorm:DZ10.WEATHER_SPECIAL_MS,dz4_snowstorm:DZ10.WEATHER_SPECIAL_MS,
+    dz4_fog:20000,dz4_blackout:12000,dz4_lowg:13000,dz4_hazard:16000,dz4_mortar:9200
+  };
+  const dz10OldSerialize=dz4SerializeEvent;
+  dz4SerializeEvent=function(ev){
+    const data=dz10OldSerialize(ev);if(!data)return data;
+    data.weatherSeed=finite(ev.weatherSeed,0);data.waveCount=finite(ev.waveCount,0);
+    return data;
+  };
+  const dz10OldApplyEvent=dz4ApplyEvent;
+  dz4ApplyEvent=function(ev,announce=true){
+    dz10OldApplyEvent(ev,announce);
+    if(!ev||!state.dynamicEvent||state.dynamicEvent.id!==String(ev.id||''))return;
+    state.dynamicEvent.weatherSeed=finite(ev.weatherSeed,0);state.dynamicEvent.waveCount=finite(ev.waveCount,ev.strikes&&ev.strikes.length||0);
+    if(announce)showEventBanner(dz10EventNames[ev.type]||'SỰ KIỆN ĐẶC BIỆT',2400);
+    if(ev.type==='dz4_blackout'){dz4SetBlackout(true);}
+    if(ev.type==='dz4_fog'&&scene.fog){scene.fog.color.set(0x7c8993);scene.fog.density=.058;}
+    if(ev.type==='dz4_recon'&&announce)playTone(820,1280,.2,'sine',.07);
+    if(ev.type==='dz4_thunder'||ev.type==='dz4_storm'){playNoiseBurst(.36,460,.15,'lowpass');playTone(150,52,.65,'triangle',.10);state._dz10WeatherNextFlash=dz10NetNow()+2600;}
+    if(ev.type==='dz4_sandstorm'){playNoiseBurst(.32,260,.13,'lowpass');}
+    if(ev.type==='dz4_snowstorm'){playNoiseBurst(.22,720,.07,'lowpass');}
+  };
+  const dz10OldSetOverlays=dz4SetEventOverlays;
+  dz4SetEventOverlays=function(ev){
+    dz10OldSetOverlays(ev);
+    const type=ev&&ev.type||'';
+    const weather=['dz4_rain','dz4_thunder','dz4_storm','dz4_sandstorm','dz4_snowstorm','dz4_wind'].includes(type);
+    dz10Weather.style.display=weather?'block':'none';
+    if(weather)dz10Weather.dataset.kind=type;else dz10Weather.removeAttribute('data-kind');
+  };
+  const dz10OldEndEvent=dz4EndEvent;
+  dz4EndEvent=function(id,announce=true){
+    dz10OldEndEvent(id,announce);
+    if(!state.dynamicEvent){
+      dz10Weather.style.display='none';dz10Weather.removeAttribute('data-kind');dz10Weather.classList.remove('flash');
+      if(scene.fog){scene.fog.color.copy(dz4BaseFogColor);scene.fog.density=dz4BaseFogDensity;}
+      if(dz4BlackoutActive)dz4SetBlackout(false);
+    }
+  };
+  function dz10RandomEvent(netNow){
+    const pool=state.gameMode==='1v1'
+      ? ['dz4_recon','dz4_rain','dz4_thunder','dz4_sandstorm','dz4_snowstorm','dz4_fog','dz4_blackout','dz4_lowg']
+      : ['dz4_recon','dz4_redwave','dz4_rain','dz4_thunder','dz4_storm','dz4_sandstorm','dz4_snowstorm','dz4_fog','dz4_blackout','dz4_lowg','dz4_hazard','dz4_mortar'];
+    let choices=pool.filter(x=>x!==state._dz10LastEventType);
+    if(!choices.length)choices=pool;
+    const type=choices[Math.floor(Math.random()*choices.length)];
+    const id=`dz10-${type}-${state.matchId}-${state.roundId}-${++state.eventCycle}-${Math.floor(netNow).toString(36)}`;
+    const ev={id,type,startAt:netNow,endsAt:netNow+(dz10Durations[type]||18000),weatherSeed:Math.floor(Math.random()*100000),waveCount:0};
+    if(type==='dz4_redwave'){
+      ev.strikes=[];ev.waveCount=DZ10.RED_WAVE_COUNT;
+      for(let i=0;i<DZ10.RED_WAVE_COUNT;i++)ev.strikes.push({id:`${id}-w${i}`,x:(Math.random()-.5)*42,z:(Math.random()-.5)*42,impactAt:netNow+DZ10.RED_WAVE_WARNING_MS+i*1550,hit:false,sent:false});
+      ev.endsAt=ev.strikes[ev.strikes.length-1].impactAt+900;
+    }else if(type==='dz4_hazard'){
+      ev.center={x:(Math.random()-.5)*24,z:(Math.random()-.5)*24};ev.radius=DZ4_HAZARD_RADIUS;ev.nextDamageAt=netNow+DZ4_HAZARD_TICK_MS;
+    }else if(type==='dz4_mortar'){
+      ev.strikes=[];for(let i=0;i<3;i++)ev.strikes.push({id:`${id}-m${i}`,x:(Math.random()-.5)*42,z:(Math.random()-.5)*42,impactAt:netNow+DZ4_MORTAR_WARNING_MS+i*1750,hit:false,sent:false});
+      ev.endsAt=ev.strikes[2].impactAt+850;
+    }else if(type==='dz4_wind'||type==='dz4_sandstorm'){
+      const a=Math.random()*Math.PI*2;ev.windX=Math.cos(a);ev.windZ=Math.sin(a);
+    }
+    state._dz10LastEventType=type;dz4ApplyEvent(ev,true);
+    if(state.netMode==='multi')broadcastNet({type:'dz4EventStart',event:dz4SerializeEvent(ev)});
+  }
+  function dz10ResolveRedWaveStrike(ev,strike){
+    if(!dz10Host()||!strike||strike.hit)return;
+    strike.hit=true;strike.sent=true;
+    const eventId=`${ev.id}-${strike.id}-impact`;
+    if(state.netMode==='multi')broadcastNet({type:'dz10RedWaveImpact',eventId,x:strike.x,z:strike.z,strikeId:strike.id});
+    boom(new THREE.Vector3(strike.x,.62,strike.z));sfxExplosion();
+    const center=new THREE.Vector3(strike.x,.7,strike.z);state.blast=center.clone();
+    for(let i=0;i<state.slots.length;i++){
+      const p=state.slots[i];if(!p.on||!inMode(i)||!p.alive)continue;
+      const target=new THREE.Vector3(p.pos.x,finite(p.pos.y,0)+1,p.pos.z),dist=target.distanceTo(center);
+      if(dist>DZ10.RED_WAVE_RADIUS||!hasLineOfSight(center,target)||dz10Protected(i))continue;
+      const dmg=explosionDamage(dist,DZ10.RED_WAVE_RADIUS,DZ10.RED_WAVE_DAMAGE);if(dmg<=0)continue;
+      if(state.netMode==='multi')broadcastNet({type:'hit',targetSlot:i,dmg,isHead:false,wep:'REDZONE',attackerSlot:-1,eventId:`${eventId}-slot-${i}`,blast:[center.x,center.y,center.z]});
+      state._dz10ApplyingAuthoritativeDamage=true;try{applyDamageToSlot(i,dmg,false,'REDZONE',-1);}finally{state._dz10ApplyingAuthoritativeDamage=false;}
+    }
+  }
+  const dz10OldUpdateActiveEvent=dz4UpdateActiveEvent;
+  dz4UpdateActiveEvent=function(dt){
+    const ev=state.dynamicEvent,now=dz10NetNow();
+    if(ev&&ev.type==='dz4_redwave'){
+      for(let i=0;i<ev.strikes.length;i++){
+        const q=ev.strikes[i],ring=dz4MortarRings[i%dz4MortarRings.length];
+        if(!q||q.hit||now>=ev.endsAt){ring.visible=false;continue;}
+        const remain=Math.max(0,q.impactAt-now),ratio=Math.min(1,remain/DZ10.RED_WAVE_WARNING_MS);
+        ring.visible=true;ring.position.set(q.x,.09,q.z);ring.scale.setScalar(.8+ratio*3.2);ring.material.color.set(0xff374b);ring.material.opacity=.35+.5*(1-ratio);
+        if(dz10Host()&&!q.sent&&now>=q.impactAt)dz10ResolveRedWaveStrike(ev,q);
+      }
+    }
+    if(ev&&ev.type==='dz4_recon'&&now<ev.endsAt){/* minimap renders recon markers; no positional data outside this window */}
+    if(ev&&ev.type==='dz4_fog'&&scene.fog){scene.fog.color.set(0x7c8993);scene.fog.density=.058;}
+    if(ev&&ev.type==='dz4_blackout'&&!dz4BlackoutActive)dz4SetBlackout(true);
+    if(ev&&(ev.type==='dz4_thunder'||ev.type==='dz4_storm')&&now>=finite(state._dz10WeatherNextFlash,0)){
+      dz10Weather.classList.add('flash');state._dz10WeatherNextFlash=now+5200;
+      // Tiny one-shot screen flash; never spawns particles or lights.
+      setTimeout(()=>dz10Weather.classList.remove('flash'),95);
+      playNoiseBurst(.24,360,.12,'lowpass');
+    }
+    dz10OldUpdateActiveEvent(dt);
+  };
+  const dz10OldUpdateDynamicEvents=updateDynamicEvents;
+  updateDynamicEvents=function(dt,now){
+    if(!state.roundActive)return;
+    const netNow=dz10NetNow();
+    if(dz10Host()&&!state.dynamicEvent){
+      state.eventTimer=Math.max(0,finite(state.eventTimer,0)-Math.max(0,Math.min(.08,dt)));
+      if(state.eventTimer<=0){dz10RandomEvent(netNow);state.eventTimer=(DZ10.EVENT_GAP_MIN_MS+Math.random()*(DZ10.EVENT_GAP_MAX_MS-DZ10.EVENT_GAP_MIN_MS))/1000;}
+    }
+    dz4UpdateActiveEvent(dt);
+  };
+
+  // Recon markers are drawn only while the synchronized 5-second event is active.
+  const dz10OldDrawMinimap=drawMinimap;
+  drawMinimap=function(){
+    dz10OldDrawMinimap();
+    const ev=state.dynamicEvent;if(!state.playing||!state.roundActive||!ev||ev.type!=='dz4_recon'||dz10NetNow()>=ev.endsAt)return;
+    const c=miniCtx,w=miniCanvas.width,h=miniCanvas.height,cx=w/2,cy=h/2,r=88,sc=r/(ARENA_HALF*1.08);
+    c.save();c.font='bold 8px system-ui';c.textAlign='center';
+    for(let i=0;i<8;i++){
+      const p=state.slots[i];if(i===state.localSlot||!p.on||!inMode(i)||!p.alive)continue;
+      if(state.gameMode!=='ffa'&&isAlly(i,state.localSlot))continue;
+      const x=cx+p.pos.x*sc,y=cy+p.pos.z*sc;
+      c.fillStyle='rgba(255,70,85,.22)';c.strokeStyle='#ff6573';c.lineWidth=1.8;
+      c.beginPath();c.arc(x,y,5.2,0,Math.PI*2);c.fill();c.stroke();
+      c.fillStyle='#fff';c.fillText('R',x,y+2.8);
+    }
+    c.restore();
+  };
+
+  // 9) Host-authoritative Freeze Grenade reuses the existing specialAmmo/specialRequest fields.
+  BALANCE.FFA_AIRDROP_AMMO=1;
+  dzUpdateSpecialHud=function(){
+    const box=document.getElementById('dz-special-hud');if(!box)return;
+    const count=Math.max(0,Math.min(1,finite(state.slots[state.localSlot]?.specialAmmo,0)));
+    box.textContent=`LỰU ĐẠN ĐÓNG BĂNG × ${count} · X`;
+    box.style.display=state.playing&&state.roundActive&&count>0?'block':'none';
+  };
+  dzHostResolveSpecial=function(slot){
+    if(!dz10Host())return false;
+    const p=state.slots[slot];if(!p||!p.alive||!state.roundActive||finite(p.specialAmmo,0)<1)return false;
+    p.specialAmmo=Math.max(0,finite(p.specialAmmo)-1);
+    const yaw=finite(p.yaw)-Math.PI;
+    const x=Math.max(-ARENA_HALF+2,Math.min(ARENA_HALF-2,p.pos.x-Math.sin(yaw)*7.6));
+    const z=Math.max(-ARENA_HALF+2,Math.min(ARENA_HALF-2,p.pos.z-Math.cos(yaw)*7.6));
+    const now=dz10NetNow(),eventId=`freeze-${state.matchId}-${state.roundId}-${slot}-${++state.netSeq}-${Math.floor(now)}`;
+    const affected=[];
+    for(let i=0;i<8;i++){
+      const t=state.slots[i];if(!t.on||!inMode(i)||!t.alive||i===slot)continue;
+      if(state.gameMode!=='ffa'&&isAlly(slot,i))continue;
+      if(Math.hypot(t.pos.x-x,t.pos.z-z)<=DZ10.FREEZE_AOE_RADIUS){
+        t.freezeUntil=Math.max(finite(t.freezeUntil,0),now+DZ10.FREEZE_DURATION_MS);
+        t.freezeSlowUntil=Math.max(finite(t.freezeSlowUntil,0),now+DZ10.FREEZE_SLOW_MS);
+        affected.push({slot:i,freezeUntil:t.freezeUntil,slowUntil:t.freezeSlowUntil});
+      }
+    }
+    const payload={type:'dz10FreezeBlast',eventId,ownerSlot:slot,x,z,radius:DZ10.FREEZE_AOE_RADIUS,endsAt:now+4300,affected};
+    dz10ShowFreeze(payload);
+    if(slot===state.localSlot){state.gunKick=Math.min(.16,state.gunKick+.07);state.screenShake=Math.min(.1,state.screenShake+.025);}
+    playTone(760,210,.34,'sine',.1);playNoiseBurst(.24,980,.1,'bandpass');
+    if(state.netMode==='multi'){
+      broadcastNet(payload);
+      broadcastNet({type:'specialAmmo',slot,amount:p.specialAmmo});
+    }
+    dzUpdateSpecialHud();return true;
+  };
+  dzUseSpecial=function(){
+    if(!state.roundActive||!state.alive)return;
+    const p=state.slots[state.localSlot];if(!p||finite(p.specialAmmo,0)<1){showToast('Chưa có lựu đạn đóng băng. Hãy tìm thính tiếp tế.');return;}
+    ensureAudio();if(state.netMode==='multi'&&!state.isHost)broadcastNet({type:'specialRequest'});else dzHostResolveSpecial(state.localSlot);
+  };
+  const dz10OldDzUpdateSupply=dzUpdateSupply;
+  dzUpdateSupply=function(dt){dz10OldDzUpdateSupply(dt);for(const p of state.slots)p.specialAmmo=Math.max(0,Math.min(1,finite(p.specialAmmo,0)));};
+  // Clear obsolete pending Bazooka state and trails: no stale detonation can fire after round reset.
+  if(typeof dz4PendingBazookas!=='undefined')dz4PendingBazookas.clear();
+  dz4UpdatePendingBazookas=function(){};
+  dz2UpdateRockets=function(){for(const r of dz2RocketPool||[]){if(r.outer&&r.outer.line)r.outer.line.visible=false;if(r.inner&&r.inner.line)r.inner.line.visible=false;}};
+
+  // 10) Collision recovery: circular barrel footprint + bounded nearest-exit push-out for container/AABB corners.
+  // This runs only when an overlap is detected; ordinary movement stays on the existing axis-slide path.
+  const dz10OldCollidesAt=collidesAt;
+  collidesAt=function(pos,radius=.42,height=1.65){
+    if(!pos||!Number.isFinite(pos.x)||!Number.isFinite(pos.y)||!Number.isFinite(pos.z))return true;
+    const bodyMin=pos.y-height+DZ_FLOOR_EPSILON,bodyMax=pos.y+.06;
+    for(const c of colliders){
+      if(bodyMax<=c.minY+DZ_FLOOR_EPSILON||bodyMin>=c.maxY-DZ_FLOOR_EPSILON)continue;
+      if(Number.isInteger(c.barrelId)){
+        const b=barrels[c.barrelId];if(!b||!b.active)continue;
+        const rr=radius+.46+DZ4_COLLISION_PAD,dx=pos.x-b.x,dz=pos.z-b.z;
+        if(dx*dx+dz*dz<rr*rr)return true;
+      }else{
+        const pad=DZ_COLLISION_MARGIN;
+        if(pos.x+radius>c.minX+pad&&pos.x-radius<c.maxX-pad&&pos.z+radius>c.minZ+pad&&pos.z-radius<c.maxZ-pad)return true;
+      }
+    }
+    return false;
+  };
+  const dz10OldResolve=dz4ResolveActorOverlap;
+  dz4ResolveActorOverlap=function(pos,radius=.42,height=1.65,token='local'){
+    let moved=dz10OldResolve(pos,radius,height,token);
+    if(!collidesAt(pos,radius,height))return moved;
+    const bodyMin=pos.y-height+DZ_FLOOR_EPSILON,bodyMax=pos.y+.06,candidates=[];
+    const add=(dx,dz)=>{const d=Math.hypot(dx,dz);if(d>.001&&d<=.72)candidates.push({dx,dz,d});};
+    for(const c of colliders){
+      if(bodyMax<=c.minY+DZ_FLOOR_EPSILON||bodyMin>=c.maxY-DZ_FLOOR_EPSILON)continue;
+      if(Number.isInteger(c.barrelId)){
+        const b=barrels[c.barrelId];if(!b||!b.active)continue;
+        const dx=pos.x-b.x,dz=pos.z-b.z,d=Math.hypot(dx,dz),need=radius+.46+DZ4_COLLISION_PAD-d;
+        if(need>0){const nx=d>.001?dx/d:1,nz=d>.001?dz/d:0;add(nx*need,nz*need);add(need,0);add(-need,0);add(0,need);add(0,-need);}
+      }else{
+        const ox=pos.x+radius>c.minX+DZ_COLLISION_MARGIN&&pos.x-radius<c.maxX-DZ_COLLISION_MARGIN;
+        const oz=pos.z+radius>c.minZ+DZ_COLLISION_MARGIN&&pos.z-radius<c.maxZ-DZ_COLLISION_MARGIN;
+        if(!ox||!oz)continue;
+        add(c.minX-radius-DZ4_COLLISION_PAD-pos.x,0);add(c.maxX+radius+DZ4_COLLISION_PAD-pos.x,0);
+        add(0,c.minZ-radius-DZ4_COLLISION_PAD-pos.z);add(0,c.maxZ+radius+DZ4_COLLISION_PAD-pos.z);
+      }
+    }
+    candidates.sort((a,b)=>a.d-b.d);
+    for(const q of candidates){const test=pos.clone();test.x+=q.dx;test.z+=q.dz;if(!collidesAt(test,radius,height)){pos.x=test.x;pos.z=test.z;moved=true;break;}}
+    return moved;
+  };
+
+  // 11) Hit ACK, deduplication, validated ray registration and bounded lag compensation.
+  const dz10OldApplyRemoteState=applyRemoteState;
+  applyRemoteState=function(data){
+    dz10OldApplyRemoteState(data);
+    if(state.isHost&&validSlot(data&&data.slot)){
+      const i=Number(data.slot),p=state.slots[i],arr=state._dz10HitHistory[i],now=Date.now();
+      arr.push({t:now,x:p.pos.x,y:finite(p.pos.y,0),z:p.pos.z});
+      while(arr.length>1&&now-arr[0].t>DZ10.HIT_HISTORY_MS)arr.shift();
+    }
+  };
+  function dz10Ack(peerId,shotId,accepted,extra={}){
+    const c=hostConns[peerId];if(c&&c.open)safePeerSend(c,Object.assign({type:'hitAck',shotId:String(shotId),accepted:!!accepted,serverNow:dz10NetNow()},extra));
+  }
+  function dz10PointRayDistance(point,origin,dir){
+    const v=point.clone().sub(origin),along=v.dot(dir);
+    if(along<0||along>130)return {distance:Infinity,along};
+    const nearest=origin.clone().addScaledVector(dir,along);return {distance:nearest.distanceTo(point),along};
+  }
+  function dz10ResolveHitRequest(data,peerId){
+    const shooter=peerSlot(peerId),shotId=String(data.shotId??data.seq??'');
+    if(!shotId||shooter<0){dz10Ack(peerId,shotId,false);return;}
+    const dedupeKey=`${state.matchId}:${state.roundId}:${peerId}:${shotId}`;
+    if(state._dz10SeenShots.has(dedupeKey)){dz10Ack(peerId,shotId,false,{duplicate:true});return;}
+    state._dz10SeenShots.add(dedupeKey);
+    if(state._dz10SeenShots.size>1200)state._dz10SeenShots.delete(state._dz10SeenShots.values().next().value);
+    const wi=Number(data.weaponIdx),att=state.slots[shooter];
+    if(!state.roundActive||!att||!att.on||!att.alive||!Number.isInteger(wi)||!WEAPONS[wi]){
+      dz10Ack(peerId,shotId,false,{reason:'state'});return;
+    }
+    const now=dz10NetNow(),w=WEAPONS[wi],last=finite(state._dz10ShotAt[shooter],0);
+    const minInterval=Math.max(35,finite(w.fireRate,.12)*650);
+    if(now-last<minInterval){dz10Ack(peerId,shotId,false,{rateLimited:true});return;}
+    state._dz10ShotAt[shooter]=now;
+    const origin=Array.isArray(data.rayFrom)&&data.rayFrom.length>=3
+      ?new THREE.Vector3(...data.rayFrom.slice(0,3).map(v=>finite(v)))
+      :new THREE.Vector3(att.pos.x,finite(att.pos.y,0)+1.5,att.pos.z);
+    const rawDir=Array.isArray(data.rayDir)&&data.rayDir.length>=3
+      ?new THREE.Vector3(...data.rayDir.slice(0,3).map(v=>finite(v)))
+      :new THREE.Vector3(-Math.sin(att.yaw-Math.PI),0,-Math.cos(att.yaw-Math.PI));
+    if(rawDir.lengthSq()<.01){dz10Ack(peerId,shotId,false,{reason:'ray'});return;}
+    const dir=rawDir.normalize();
+    const expected=new THREE.Vector3(att.pos.x,finite(att.pos.y,0)+1.25,att.pos.z);
+    if(origin.distanceTo(expected)>DZ10.HIT_ORIGIN_TOLERANCE){dz10Ack(peerId,shotId,false,{reason:'origin'});return;}
+    const lag=Math.max(0,Math.min(DZ10.HIT_LAG_MAX_MS,finite(data.pingMs,0)*.5));
+    const wanted=now-lag;
+    let best=null,bestAlong=Infinity;
+    // Host independently selects the nearest valid target along the client ray.
+    // This removes dependence on the client's possibly stale/interpolated hitbox.
+    for(let i=0;i<state.slots.length;i++){
+      const candidate=state.slots[i];
+      if(i===shooter||!candidate||!candidate.on||!inMode(i)||!candidate.alive||dz10Protected(i))continue;
+      if(state.gameMode!=='ffa'&&isAlly(shooter,i))continue;
+      const arr=state._dz10HitHistory[i]||[];
+      let sample=null,bestSample=Infinity;
+      for(const h of arr){const gap=Math.abs(h.t-wanted);if(gap<bestSample){bestSample=gap;sample=h;}}
+      const base=sample?new THREE.Vector3(sample.x,sample.y,sample.z):candidate.pos.clone();
+      const chest=base.clone().add(new THREE.Vector3(0,1.08,0));
+      const head=base.clone().add(new THREE.Vector3(0,1.56,0));
+      const dc=dz10PointRayDistance(chest,origin,dir),dh=dz10PointRayDistance(head,origin,dir);
+      const isHead=dh.distance<dc.distance,closest=isHead?dh:dc,point=isHead?head:chest;
+      if(closest.along<=0||closest.along>=bestAlong||closest.distance>DZ10.HIT_RAY_TOLERANCE)continue;
+      if(!hasLineOfSight(origin,point))continue;
+      best={slot:i,isHead,point};bestAlong=closest.along;
+    }
+    if(!best){dz10Ack(peerId,shotId,false,{reason:'aim-or-los'});return;}
+    const dmg=Math.max(1,Math.ceil(w.damage*(best.isHead?w.headMult:1)));
+    const eventId=`dz10-hit-${state.matchId}-${state.roundId}-${peerId}-${shotId}`;
+    // Broadcast the authoritative hit before damage can emit roundEnd.
+    broadcastNet({type:'hit',targetSlot:best.slot,dmg,isHead:best.isHead,wep:w.short,attackerSlot:shooter,eventId,shotId});
+    state._dz10ApplyingAuthoritativeDamage=true;
+    try{applyDamageToSlot(best.slot,dmg,best.isHead,w.short,shooter);}
+    finally{state._dz10ApplyingAuthoritativeDamage=false;}
+    dz10Ack(peerId,shotId,true,{eventId,isHead:best.isHead,dmg,targetSlot:best.slot});
+  }
+  const dz10OldHandleMessage=handleNetMessage;
+  handleNetMessage=function(data,fromPeerId=null){
+    if(!data||typeof data!=='object'||typeof data.type!=='string')return;
+    if(state.isHost&&fromPeerId&&data.type==='hitRequest'){dz10ResolveHitRequest(data,fromPeerId);return;}
+    if(!state.isHost&&data.type==='hitAck'){
+      const id=String(data.shotId??''),pending=state._dz10PendingHitMarkers[id];if(pending)delete state._dz10PendingHitMarkers[id];
+      if(data.accepted&&pending){showHitmarker(!!data.isHead);if(data.isHead)sfxHeadshot();else sfxHit(false);}
+      return;
+    }
+    if(!state.isHost&&dz2ValidHostPacket(data)){
+      if(data.type==='dz10RoundProtection'){
+        if(data.matchId===state.matchId&&finite(data.roundId,state.roundId)===state.roundId){if(Number.isFinite(Number(data.hostNow)))state.hostTimeOffset=Number(data.hostNow)-Date.now();state.dz10ProtectionUntil=finite(data.protectionUntil,state.dz10ProtectionUntil);state.dz10MoveLockUntil=finite(data.moveLockUntil,state.dz10MoveLockUntil);}return;
+      }
+      if(data.type==='dz10FreezeBlast'){
+        dz10ShowFreeze(data);for(const a of (Array.isArray(data.affected)?data.affected:[])){if(validSlot(a.slot)){state.slots[a.slot].freezeUntil=finite(a.freezeUntil,0);state.slots[a.slot].freezeSlowUntil=finite(a.slowUntil,0);}}return;
+      }
+      if(data.type==='dz10RedWaveImpact'){
+        if(dz2RememberEvent('dz10-red:'+data.eventId)){boom(new THREE.Vector3(finite(data.x),.62,finite(data.z)));sfxExplosion();if(state.dynamicEvent&&Array.isArray(state.dynamicEvent.strikes)){const q=state.dynamicEvent.strikes.find(x=>x.id===data.strikeId);if(q)q.hit=true;}}return;
+      }
+    }
+    if(state.isHost&&fromPeerId&&data.type==='state'){
+      const slot=peerSlot(fromPeerId),p=state.slots[slot],now=dz10NetNow();
+      if(p&&((now<finite(state.dz10MoveLockUntil,0))||finite(p.freezeUntil,0)>now)){
+        data=Object.assign({},data,{x:p.pos.x,y:p.pos.y,z:p.pos.z,moving:false});
+      }
+    }
+    if(data.type==='hit'&&!state.isHost){
+      if(data.eventId){const eid=String(data.eventId);if(state._dz10SeenHitEvents.has(eid))return;state._dz10SeenHitEvents.add(eid);if(state._dz10SeenHitEvents.size>1200)state._dz10SeenHitEvents.delete(state._dz10SeenHitEvents.values().next().value);}
+      state._dz10ApplyingAuthoritativeDamage=true;
+      try{return dz10OldHandleMessage(data,fromPeerId);}finally{state._dz10ApplyingAuthoritativeDamage=false;}
+    }
+    if(state.isHost&&data.type==='hit'&&fromPeerId)return; // clients cannot author HP events
+    return dz10OldHandleMessage(data,fromPeerId);
+  };
+
+  // Local movement protection/freeze; yaw and pitch remain active while translation is locked.
+  const dz10MovementPatchAnchor='f -= state.touchMove.y; r += state.touchMove.x;';
+  // Patched below by source edit in the same transaction (not evaluated here).
+
+  // 12) Third-person spectator camera: behind the target, but look direction is always forward.
+  const dz10SpecPos=new THREE.Vector3(),dz10SpecLook=new THREE.Vector3(),dz10SpecRay=new THREE.Raycaster();
+  updateSpectatorCamera=function(dt){
+    if(state.alive||!state.roundActive)return;
+    const fresh=getSpectatorTargets();if(fresh.join(',')!==state.spectatorTargets.join(','))state.spectatorTargets=fresh;
+    if(!state.spectatorTargets.includes(state.spectatorTarget))state.spectatorTarget=state.spectatorTargets[0]??-1;
+    if(state.spectatorTarget<0){
+      menuAng+=Math.max(0,dt)*.12;camera.position.lerp(new THREE.Vector3(state.pos.x+Math.sin(menuAng)*7,state.floorY+4.4,state.pos.z+Math.cos(menuAng)*7),Math.min(1,dt*4));camera.lookAt(state.pos.x,state.floorY+1,state.pos.z);gunGroup.visible=false;updateSpectatorLabel();return;
+    }
+    const t=state.slots[state.spectatorTarget],floor=Math.max(0,finite(t.pos.y,0)),yaw=finite(t.yaw)-Math.PI,pitch=Math.max(-1.15,Math.min(1.15,finite(t.pitch,0)));
+    const fwd=new THREE.Vector3(-Math.sin(yaw),Math.tan(pitch),-Math.cos(yaw)).normalize();
+    const eye=new THREE.Vector3(t.pos.x,floor+(t.crouching?CROUCH_EYE_HEIGHT:PLAYER_EYE_HEIGHT),t.pos.z);
+    const desired=eye.clone().addScaledVector(fwd,-4.1).add(new THREE.Vector3(0,1.05,0));
+    const offset=desired.clone().sub(eye),dist=offset.length();
+    if(dist>.01){dz10SpecRay.set(eye,offset.normalize());dz10SpecRay.near=.12;dz10SpecRay.far=dist;const hits=dz10SpecRay.intersectObjects(bulletTargets,false);if(hits.length)desired.copy(eye).addScaledVector(dz10SpecRay.ray.direction,Math.max(.48,hits[0].distance-.24));}
+    dz10SpecPos.copy(desired);camera.position.lerp(dz10SpecPos,Math.min(1,Math.max(0,dt)*10));
+    dz10SpecLook.copy(eye).addScaledVector(fwd,8);camera.up.set(0,1,0);camera.lookAt(dz10SpecLook);camera.rotation.order='YXZ';gunGroup.visible=false;updateSpectatorLabel();
+  };
+
+  // 13) High-ping stability: bounded host history above + use configured 20Hz send cadence.
+  BALANCE.NET_STATE_INTERVAL_MS=DZ10.NET_INTERVAL_MS;
+  const dz10OldAnimateUpdateOnline=updateOnlineGameplay;
+  updateOnlineGameplay=function(dt,now){
+    dz10OldAnimateUpdateOnline(dt,now);
+    dz10UpdateFreezeVfx();
+    const t=dz10NetNow();
+    for(const [id,p] of Object.entries(state._dz10PendingHitMarkers))if(t-finite(p.at,0)>DZ10.HIT_ACK_TIMEOUT_MS)delete state._dz10PendingHitMarkers[id];
+    if(t<state.dz10ProtectionUntil&&state.roundActive&&state.alive){/* UI is intentionally compact; protection is enforced by host. */}
+  };
+
+  // Clear event/visual state and pending shot ACKs at round boundaries.
+  const dz10OldEndRound=endRound;
+  endRound=function(){
+    state._dz10PendingHitMarkers=Object.create(null);state._dz10SeenShots.clear();
+    for(const q of dz10FreezePool)q.g.visible=false;
+    dz10Weather.style.display='none';
+    return dz10OldEndRound.apply(this,arguments);
+  };
+
+  // Replace the old 2-shot Bazooka label/airdrop messaging with a single freeze grenade.
+  const dz10OldDzSupplyHud=dzUpdateSpecialHud;
+  showEventBanner = (function(oldBanner){return function(text,ms){
+    const t=String(text||'').replace(/BAZOOKA\s*[×x]?\s*2\s*\+\s*25\s*GIÁP/ig,'LỰU ĐẠN ĐÓNG BĂNG ×1').replace(/ĐÃ NHẶT BAZOOKA[^']*/ig,'ĐÃ NHẶT LỰU ĐẠN ĐÓNG BĂNG');
+    return oldBanner(t,ms);
+  };})(showEventBanner);
+  const dz10OldUpdateOnline2=updateOnlineGameplay;
+  updateOnlineGameplay=function(dt,now){dz10OldUpdateOnline2(dt,now);if(dz4PendingBazookas)dz4PendingBazookas.clear();};
+
+  // Dynamic-event compatibility: ignore old EMP and bounty packets; the rest of protocol 2 still flows.
+  const dz10HandleLegacyMessage=handleNetMessage;
+  handleNetMessage=function(data,fromPeerId=null){
+    if(data&&typeof data==='object'){
+      if(data.type==='dz2Bounty')return;
+      if(data.type==='empStart'||data.type==='empEnd')return;
+      if(data.type==='dz4BazookaLaunch'||data.type==='specialUse')return;
+    }
+    return dz10HandleLegacyMessage(data,fromPeerId);
+  };
+
+  // Config/status copy and mode-aware small additions: solo gets clean Recon; team modes retain shared team score.
+  const dz10Hint=document.querySelector('#menu-screen .help-text, #menu-screen .controls-hint');
+  document.querySelectorAll('body *').forEach(el=>{
+    if(el.children.length===0&&el.textContent&&el.textContent.includes('Ctrl Ngồi'))el.textContent=el.textContent.replace('Ctrl Ngồi','C Ngồi');
+    if(el.children.length===0&&el.textContent&&el.textContent.includes('BAZOOKA'))el.textContent=el.textContent.replace(/BAZOOKA/g,'LỰU ĐẠN ĐÓNG BĂNG');
+  });
+  const dz10DoorHint=[...document.querySelectorAll('body *')].filter(el=>el.children.length===0&&/\[E\].*CỬA CHẮN/i.test(el.textContent||''));dz10DoorHint.forEach(el=>el.remove());
+  const dz10AirPadToast=document.querySelectorAll('.toast');
+
+
   applyMapTheme(state.mapId, false);
-  showToast('DUEL ZONE v7.0 sẵn sàng — Slide [V] · Cửa [E] · Loadout [B]', 2200);
+  showToast('DUEL ZONE v11 sẵn sàng — Ngồi [C] · Slide [V] · Lựu đóng băng [X] · Loadout [B]', 2200);
 
   requestAnimationFrame(animate);
 })();
