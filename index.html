@@ -695,12 +695,12 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     'CHỊU',
     'TRÌNH NGANG TUẤT',
     'ĐẦN NGANG MU',
-    'TUỔI',
+    'TUỔI TÔM',
     'RONALDO IS GOAT',
     'RONALDO > MESSI',
     'TẮT MÁY ĐI NGỦ ĐI EM',
     'TAY GỖ CHÍNH HIỆU',
-    'BẮN NHƯ MÙ',
+    'BẮN NHƯ CHỌC MÙ',
     'GÀ CÔNG NGHIỆP',
     'XÓN CHƯA EM',
     'NGU',
@@ -711,7 +711,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   ];
 
   const WIN_QUOTES = [
-    'TỐT',
+    'TỐT BRO',
     'TRÌNH TIỆM CẬN HUYPHAM',
     'ĐẲNG CẤP CỦA SÓI ĐẦU XÙ',
     'GOAT',
@@ -720,7 +720,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     'KUYNH',
     'HOÀNG ĐẾ TRỞ VỀ NHÀ',
     'CỨU TINH CỦA MU',
-    'DAMM BRO!',
+    'TENZ GỌI BẰNG CỤ',
     'ĐẲNG CẤP',
     'WORLD-CLASS',
     'BẮN NHƯ HACK',
@@ -1937,12 +1937,25 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     state.gunKick = Math.min(0.14, state.gunKick + (w.isSniper ? 0.11 : 0.055));
     state.screenShake = Math.min(0.06, state.screenShake + (w.isSniper ? 0.045 : 0.015));
 
-    const moving = Math.hypot(state.vel.x, state.vel.z) > 0.6 && !state.walking;
-    let spread = w.spreadBase + (moving ? w.spreadMove : 0) + state.recoilAccum * 0.018;
-    if (state.ads) spread *= 0.28;
-    if (state.crouching) spread *= 0.65;
+    // PHYYZR_EDIT: MOVEMENT ACCURACY — tune these values for Valorant-like stop-to-shoot.
+    const PHYYZR_AIM = { // PHYYZR_EDIT: chỉnh bloom đứng yên / di chuyển / ADS
+      MOVE_SPEED_THRESHOLD: 0.1,  // Tốc độ ngang tối thiểu để tính là đang di chuyển
+      MOVE_SPREAD_MULT: 6.75,      // Hệ số bloom khi di chuyển (kể cả đi Shift)
+      STAND_SPREAD_MULT: 0.42,     // Độ tản khi đứng yên
+      ADS_MOVE_MULT: 1.35,         // Hệ số tản khi vừa ADS vừa di chuyển
+      CROUCH_MULT: 0.38,           // Độ tản khi ngồi
+      MAX_SPREAD: 0.095            // Giới hạn tản tối đa, tránh bắn quá lệch
+    };
+    const horizontalSpeed = Math.hypot(state.vel.x, state.vel.z);
+    const moving = horizontalSpeed > PHYYZR_AIM.MOVE_SPEED_THRESHOLD;
+    let spread = w.spreadBase + (moving ? w.spreadMove * PHYYZR_AIM.MOVE_SPREAD_MULT : 0);
+    if (!moving) spread *= PHYYZR_AIM.STAND_SPREAD_MULT;
+    spread += state.recoilAccum * 0.018;
+    if (state.ads) spread *= moving ? PHYYZR_AIM.ADS_MOVE_MULT : 0.28;
+    if (state.crouching) spread *= PHYYZR_AIM.CROUCH_MULT;
     if (!state.onGround) spread *= BALANCE.AIR_SPREAD_MULT;
     if ((state.slideTimer || 0) > 0) spread *= BALANCE.SLIDE_SPREAD_MULT;
+    spread = Math.min(PHYYZR_AIM.MAX_SPREAD, spread);
 
     const dir = new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, -1).normalize().applyEuler(camera.rotation);
     const origin = camera.position.clone();
@@ -6796,6 +6809,20 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   // DUEL ZONE v11 — AUDIT FIX PACK (protocol 2, additive state only)
   // TURN credentials script and peerOptions() intentionally remain untouched.
   // ======================================================================
+  // =====================================================================
+  // PHYYZR_EDIT: BẢNG THÔNG SỐ DỄ TINH CHỈNH (Ctrl+F "PHYYZR_EDIT")
+  // Thời lượng/tần suất sự kiện, hiệu ứng thời tiết, mật độ hạt và độ tản khi di chuyển.
+  // =====================================================================
+  const PHYYZR_EDIT = Object.freeze({
+    EVENT_GAP_MIN_MS: 8000,        // Khoảng nghỉ tối thiểu giữa hai sự kiện
+    EVENT_GAP_MAX_MS: 16000,       // Khoảng nghỉ tối đa giữa hai sự kiện
+    EVENT_ALLOW_REPEAT: true,      // Cho phép cùng loại sự kiện xuất hiện liên tiếp
+    EVENT_POOL_1V1: ['dz4_recon','dz4_blackout','dz4_lowg','dz4_fog','dz4_rain','dz4_thunder','dz4_sandstorm','dz4_snowstorm'],
+    EVENT_POOL_TEAM: ['dz4_recon','dz4_redwave','dz4_blackout','dz4_lowg','dz4_hazard','dz4_mortar','dz4_fog','dz4_rain','dz4_thunder','dz4_storm','dz4_sandstorm','dz4_snowstorm','dz4_wind'],
+    WEATHER_PARTICLE_DENSITY: 0.72, // 0.35 nhẹ / 1.0 dày; giữ thấp để ổn định FPS
+    FOG_DENSITY: 0.058             // Mật độ sương mù
+  });
+
   const DZ10 = Object.freeze({
     VERSION:'v11.0',
     SPAWN_INVULNERABLE_MS:8000,
@@ -6804,18 +6831,17 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
     RECON_MS:5000,
     RED_WAVE_WARNING_MS:1850,
     RED_WAVE_COUNT:4,
-    RED_WAVE_RADIUS:4.6,
-    RED_WAVE_DAMAGE:62,
-    EVENT_GAP_MIN_MS:17000,
-    EVENT_GAP_MAX_MS:33000,
+    RED_WAVE_RADIUS:9,
+    RED_WAVE_DAMAGE:225,
+    EVENT_GAP_MIN_MS:13000,
+    EVENT_GAP_MAX_MS:28000,
     FREEZE_AOE_RADIUS:5.8,
     FREEZE_DURATION_MS:1900,
     FREEZE_SLOW_MS:4200,
     FREEZE_SLOW_MULT:0.42,
-    BAZOOKA_REMOVED:true,
-    BARREL_RADIUS:10.5,
+    BARREL_RADIUS:8,
     BARREL_DAMAGE:225,
-    BARREL_CHAIN_RADIUS:6.2,
+    BARREL_CHAIN_RADIUS:8,
     HIT_HISTORY_MS:650,
     HIT_LAG_MAX_MS:220,
     HIT_RAY_TOLERANCE:1.18,
@@ -6877,6 +6903,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   // 5) Small, bounded weather overlay: CSS-only, no per-frame particles or geometry allocation.
   const dz10Weather=document.createElement('div');
   dz10Weather.id='dz10-weather-overlay';
+  // PHYYZR_EDIT: chỉnh opacity / background-size tại đây để tăng giảm độ dày weather overlay.
   dz10Weather.style.cssText='position:fixed;inset:0;z-index:14;display:none;pointer-events:none;opacity:.52;mix-blend-mode:screen;transition:opacity .2s;background-size:180px 180px;';
   document.body.appendChild(dz10Weather);
   const dz10WeatherStyle=document.createElement('style');
@@ -7072,7 +7099,7 @@ dz10WeatherStyle.textContent+='#dz10-weather-overlay{display:none!important}';
   const dz10Durations={			// PHYYZR_EDIT CHỈNH THỜI GIAN SỰ KIỆN
     dz4_recon:DZ10.RECON_MS,dz4_redwave:9500,dz4_rain:24000,dz4_thunder:19000,dz4_storm:20000,
     dz4_sandstorm:DZ10.WEATHER_SPECIAL_MS,dz4_snowstorm:DZ10.WEATHER_SPECIAL_MS,
-    dz4_fog:20000,dz4_blackout:20000,dz4_lowg:13000,dz4_hazard:15000,dz4_mortar:9200
+    dz4_fog:20000,dz4_blackout:20000,dz4_lowg:13000,dz4_hazard:15000,dz4_mortar:18000
   };
   const dz10OldSerialize=dz4SerializeEvent;
   dz4SerializeEvent=function(ev){
@@ -7087,7 +7114,7 @@ dz10WeatherStyle.textContent+='#dz10-weather-overlay{display:none!important}';
     state.dynamicEvent.weatherSeed=finite(ev.weatherSeed,0);state.dynamicEvent.waveCount=finite(ev.waveCount,ev.strikes&&ev.strikes.length||0);
     if(announce)showEventBanner(dz10EventNames[ev.type]||'SỰ KIỆN ĐẶC BIỆT',2400);
     if(ev.type==='dz4_blackout'){dz4SetBlackout(true);}
-    if(ev.type==='dz4_fog'&&scene.fog){scene.fog.color.set(0x7c8993);scene.fog.density=.058;}
+    if(ev.type==='dz4_fog'&&scene.fog){scene.fog.color.set(0x7c8993);scene.fog.density=PHYYZR_EDIT.FOG_DENSITY;}
     if(ev.type==='dz4_recon'&&announce)playTone(820,1280,.2,'sine',.07);
     if(ev.type==='dz4_thunder'||ev.type==='dz4_storm'){playNoiseBurst(.36,460,.15,'lowpass');playTone(150,52,.65,'triangle',.10);state._dz10WeatherNextFlash=dz10NetNow()+2600;}
     if(ev.type==='dz4_sandstorm'){playNoiseBurst(.32,260,.13,'lowpass');}
@@ -7099,7 +7126,8 @@ dz10WeatherStyle.textContent+='#dz10-weather-overlay{display:none!important}';
     const type=ev&&ev.type||'';
     const weather=['dz4_rain','dz4_thunder','dz4_storm','dz4_sandstorm','dz4_snowstorm','dz4_wind'].includes(type);
     dz10Weather.style.display=weather?'block':'none';
-    if(weather)dz10Weather.dataset.kind=type;else dz10Weather.removeAttribute('data-kind');
+    if(weather){dz10Weather.dataset.kind=type;dz10Weather.style.setProperty('--phyyzr-weather-density',String(PHYYZR_EDIT.WEATHER_PARTICLE_DENSITY));}
+    else dz10Weather.removeAttribute('data-kind');
   };
   const dz10OldEndEvent=dz4EndEvent;
   dz4EndEvent=function(id,announce=true){
@@ -7111,12 +7139,9 @@ dz10WeatherStyle.textContent+='#dz10-weather-overlay{display:none!important}';
     }
   };
   function dz10RandomEvent(netNow){
-    const pool=state.gameMode==='1v1'
-      ? ['dz4_recon','dz4_blackout','dz4_lowg']
-      : ['dz4_recon','dz4_redwave','dz4_blackout','dz4_lowg','dz4_hazard','dz4_mortar'];
-    let choices=pool.filter(x=>x!==state._dz10LastEventType);
-    if(!choices.length)choices=pool;
-    const type=choices[Math.floor(Math.random()*choices.length)];
+    // PHYYZR_EDIT: RANDOM EVENT POOL — weighted by repetition; same event may repeat.
+    const pool=state.gameMode==='1v1' ? PHYYZR_EDIT.EVENT_POOL_1V1 : PHYYZR_EDIT.EVENT_POOL_TEAM;
+    const type=pool[Math.floor(Math.random()*pool.length)];
     const id=`dz10-${type}-${state.matchId}-${state.roundId}-${++state.eventCycle}-${Math.floor(netNow).toString(36)}`;
     const ev={id,type,startAt:netNow,endsAt:netNow+(dz10Durations[type]||18000),weatherSeed:Math.floor(Math.random()*100000),waveCount:0};
     if(type==='dz4_redwave'){
