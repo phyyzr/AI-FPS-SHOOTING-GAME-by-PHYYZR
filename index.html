@@ -801,7 +801,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   const ROUND_DURATION = BALANCE.ROUND_DURATION; // 2 phút 30 giây, có thể chỉnh trong BALANCE.
   const PLAYER_EYE_HEIGHT = 1.65;
   const CROUCH_EYE_HEIGHT = 1.05;
-  const ARENA_HALF = 34;
+  let ARENA_HALF = 34;
 
   const SLOT_COLORS = [0x18e0b7, 0xff4655, 0xf5c542, 0xa78bfa, 0x38bdf8, 0xfb923c, 0xf472b6, 0x84cc16, 0xfde047, 0x2dd4bf];
   const SLOT_HEX = ['#18e0b7', '#ff4655', '#f5c542', '#a78bfa', '#38bdf8', '#fb923c', '#f472b6', '#84cc16', '#fde047', '#2dd4bf'];
@@ -7504,18 +7504,62 @@ dz10WeatherStyle.textContent+='#dz10-weather-overlay{display:none!important}';
   requestAnimationFrame(animate);
 
 // ===== CHẾ ĐỘ ĐẶT BOM 5V5 (chủ phòng quyết định, máy khách chỉ gửi "đang giữ X") =====
-const BOMB={ ROUND_S:100, PLANT_S:4, FUSE_S:40, DEFUSE_S:7, SITE_R:4.5, WIN_ROUNDS:7, HALF:6, BOT_SPEED:3.4 };
+const BOMB={ ROUND_S:100, PLANT_S:4, FUSE_S:40, DEFUSE_S:7, SITE_R:4.5, WIN_ROUNDS:7, HALF:6, BOT_SPEED:4.2 };
 (()=>{
   const on=()=>state.gameMode==='5v5', client=()=>state.netMode==='multi'&&!state.isHost;
   const B={att:0,planted:false,x:0,z:0,left:0,prog:0,actor:-1,site:0,half:0}; window.__B=B;
   const holds={}, last={}; let sites=null, sent=0, myHold=false;
   const free=(x,z)=>!collidesAt(new THREE.Vector3(x,1.6,z),.5,1.6);
   function near(x,z){for(let r=0;r<12;r+=.8)for(let a=0;a<6.28;a+=.5){const px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;if(free(px,pz))return{x:px,z:pz};}return{x,z};}
+  const oldMap=scene.children.filter(o=>(o.isMesh||o.isGroup)&&o!==ground&&o.geometry?.type!=='SphereGeometry'&&!playerMeshes.some(p=>p.group===o)&&!o.getObjectById(gunGroup.id));
+  let bigMap=null, saved=null, blocked=null; const paths={}, HALF=56, CELL=2, W=HALF*2/CELL;
+  // Map "BẾN CẢNG SÓI": [x0,x1,z0,z1,cao,vật liệu] ; p = bục [x0,x1,z0,z1,cao] ; r = dốc [x chân,x đỉnh,z,nửa rộng]
+  const HARBOR={"w":[[-19,-17,-40,-24,5,0],[-19,-17,-16,4,5,0],[-19,-17,10,36,5,0],[17,19,-40,-30,5,0],[17,19,-22,-2,5,0],[17,19,5,36,5,0],[-55,-44,36,38,5,0],[-32,-5,36,38,5,0],[5,30,36,38,5,0],[42,55,36,38,5,0],[-55,-50,-14,-12,5,0],[-40,-28,-14,-12,5,0],[-22,-19,-14,-12,5,0],[19,24,-14,-12,5,0],[34,46,-14,-12,5,0],[52,55,-14,-12,5,0],[-17,-6,-14,-12,5,0],[6,17,-14,-12,5,0],[-42,-34,-30,-27,2.6,2],[48,55,-35,-31,2.6,2],[8,14,18,21,2.6,2],[40,46,-8,-5,2.6,2],[-33,-31,-21,-19,1.4,1],[-30,-27,-36,-33,1.4,1],[-30,-26,-2,1,1.4,1],[-12,-8,20,24,1.4,1],[7,11,-8,-5,1.4,1],[43,45,-20,-18,1.4,1],[24,27,-34,-31,1.4,1],[30,33,-3,0,1.4,1],[-40,-34,20,23,3,3],[-14,-9,-4,-1,3,3],[32,36,-30,-25,3,3],[-3,3,26,29,3,3],[-8,8,-38,-35,3,3],[-46,-42,-4,-1,3,4],[36,42,22,25,3,4],[-4,4,2,8,4,0],[-55,-47,9,12,4,0],[46,55,4,7,4,0],[19,26,9,12,4,0],[-28,-26,-55,-43,4,0],[26,28,-55,-43,4,0],[-2,2,-55,-50,4,0],[-2,2,50,55,4,0],[-25,-21,-8,-5,4,0],[-25,-21,29,32,4,0],[21,25,-8,-5,4,0],[21,25,29,32,4,0],[-24,-21,-44,-41,4,0],[21,24,-44,-41,4,0],[-12,-10,-48,-39,4,0],[10,12,-48,-39,4,0],[-21,-19,43,52,4,0],[19,21,43,52,4,0],[-44,-36,44,46,4,0],[36,44,44,46,4,0],[-55,-46,-44,-42,4,0],[46,55,-44,-42,4,0],[-44,-42,-12,-4,4,0],[40,42,14,21,4,0],[-30,-28,14,22,4,0],[24,30,-24,-22,4,0],[-3.5,-0.5,-14.5,-11.5,2.6,2],[-0.5,2.5,-24.5,-21.5,2.6,3],[0.5,3.5,38.5,41.5,2.6,4],[30.5,33.5,0.5,3.5,2.6,2],[1.5,4.5,-27.5,-24.5,2.6,3],[-30.5,-27.5,1.5,4.5,2.6,4],[-4.5,-1.5,39.5,42.5,2.6,2],[8.5,11.5,-19.5,-16.5,2.6,3],[26.5,29.5,3.5,6.5,2.6,4],[-42.5,-39.5,-5.5,-2.5,2.6,2],[6.5,9.5,34.5,37.5,2.6,3],[-30.5,-27.5,-6.5,-3.5,2.6,4],[27.5,30.5,-10.5,-7.5,2.6,2],[0.5,3.5,-14.5,-11.5,2.6,3]],"p":[[-55,-48,-37,-24,2.2],[9,17,6,16,2.2]],"r":[[-42,-48,-34,1.6],[2,9,13,1.6]]};
+  function buildBig(){
+    const start=colliders.length, from=scene.children.length, plat=walkablePlatforms.length, ramp=walkableRamps.length;
+    const mats=[wallMat,crateMat,contBlue,contRust,contOlive];
+    const box=(x0,x1,z0,z1,h,m)=>addBox((x0+x1)/2,h/2,(z0+z1)/2,x1-x0,h,z1-z0,mats[m]);
+    [[-57,57,-57,-55.4],[-57,57,55.4,57],[-57,-55.4,-55.4,55.4],[55.4,57,-55.4,55.4]].forEach(q=>box(...q,6,0));
+    HARBOR.w.forEach(q=>box(...q));
+    HARBOR.p.forEach(([x0,x1,z0,z1,h])=>box(x0,x1,z0,z1,h,4));
+    HARBOR.r.forEach(([lowX,edge,z,halfW],i)=>{
+      const h=HARBOR.p[i][4], dir=Math.sign(edge-lowX), highX=edge-dir*.6, len=Math.hypot(highX-lowX,h);
+      const mesh=new THREE.Mesh(new THREE.BoxGeometry(len,.12,halfW*2),contRust);mesh.position.set((lowX+highX)/2,h/2,z);mesh.rotation.z=Math.atan2(h,highX-lowX)+(dir<0?Math.PI:0);mesh.receiveShadow=true;scene.add(mesh);bulletTargets.push(mesh);
+      walkableRamps.push({axis:'x',lowX,highX,z,halfW,lowY:0,highY:h,minX:Math.min(lowX,highX),maxX:Math.max(lowX,highX),minY:0,maxY:h,mesh});
+      const P=HARBOR.p[i];walkablePlatforms.push({minX:Math.min(P[0],highX),maxX:Math.max(P[1],highX),minZ:P[2],maxZ:P[3],topY:h,kind:'harbor'});
+    });
+    bigMap={col:colliders.slice(start),mesh:scene.children.slice(from),plat:walkablePlatforms.slice(plat),ramp:walkableRamps.slice(ramp)};
+  }
+  function setMap(big){
+    if(big===!!saved)return;
+    if(big){
+      saved={col:colliders.splice(0),plat:walkablePlatforms.splice(0),ramp:walkableRamps.splice(0),tg:bulletTargets.slice()};
+      oldMap.forEach(o=>o.visible=false);
+      for(let i=bulletTargets.length-1;i>=0;i--)if(oldMap.includes(bulletTargets[i]))bulletTargets.splice(i,1);
+      if(!bigMap)buildBig();else{walkablePlatforms.push(...bigMap.plat);walkableRamps.push(...bigMap.ramp);colliders.push(...bigMap.col);bulletTargets.push(...bigMap.mesh);bigMap.mesh.forEach(m=>m.visible=true);}
+      ARENA_HALF=HALF;ground.scale.set(1.6,1.6,1);
+    }else{
+      colliders.splice(0,colliders.length,...saved.col);walkablePlatforms.length=0;walkableRamps.length=0;walkablePlatforms.push(...saved.plat);walkableRamps.push(...saved.ramp);
+      bulletTargets.splice(0,bulletTargets.length,...saved.tg);oldMap.forEach(o=>o.visible=true);bigMap.mesh.forEach(m=>m.visible=false);
+      saved=null;ARENA_HALF=34;ground.scale.set(1,1,1);
+    }
+    scene.updateMatrixWorld();
+  }
+  // Tìm đường cho bot: loang trên lưới ô 2m từ đích, bot đi về ô gần đích hơn
+  const cell=v=>Math.max(0,Math.min(W-1,Math.floor((v+HALF)/CELL))), mid=c=>c*CELL-HALF+CELL/2;
+  function path(tx,tz){
+    if(!blocked)blocked=Array.from({length:W*W},(_,k)=>!free(mid(k%W),mid(k/W|0)));
+    const t=cell(tz)*W+cell(tx);
+    if(paths[t])return paths[t];
+    const d=new Array(W*W).fill(1e9),q=[t];d[t]=0;
+    for(let h=0;h<q.length;h++){const k=q[h];for(const n of [k%W?k-1:-1,k%W<W-1?k+1:-1,k-W,k+W])if(n>=0&&n<W*W&&!blocked[n]&&d[n]>d[k]+1){d[n]=d[k]+1;q.push(n);}}
+    return paths[t]=d;
+  }
   const group=new THREE.Group();scene.add(group);
   const bombMesh=new THREE.Mesh(new THREE.BoxGeometry(.55,.3,.4),new THREE.MeshBasicMaterial({color:0x333333}));scene.add(bombMesh);
   function getSites(){
     if(sites)return sites;
-    sites=[near(-19,-13),near(19,-13)];
+    sites=[near(-37,-22),near(39,-22)];
     sites.forEach((p,k)=>{const ring=new THREE.Mesh(new THREE.RingGeometry(BOMB.SITE_R-.25,BOMB.SITE_R,40),new THREE.MeshBasicMaterial({color:0xffb020,transparent:true,opacity:.75,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(p.x,.06,p.z);
       const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle='#ffb020';g.font='bold 52px sans-serif';g.textAlign='center';g.fillText('AB'[k],32,50);
       const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));tag.position.set(p.x,5,p.z);tag.scale.setScalar(1.6);group.add(ring,tag);});
@@ -7538,20 +7582,23 @@ const BOMB={ ROUND_S:100, PLANT_S:4, FUSE_S:40, DEFUSE_S:7, SITE_R:4.5, WIN_ROUN
   matchIsFinished=function(){return on()?state.teamWins.some(v=>v>=BOMB.WIN_ROUNDS):oldDone();};
   const oldReset=resetRound;
   resetRound=function(){
+    setMap(on());
     oldReset.apply(this,arguments);
     Object.assign(B,{planted:false,prog:0,actor:-1,left:0,half:0});for(const k in holds)delete holds[k];
     if(!on())return;
     B.att=((state.teamWins[0]||0)+(state.teamWins[1]||0))<BOMB.HALF?0:1;B.site=Math.random()<.5?0:1;getSites();
-    state.slots.forEach(p=>{const d=p.team===B.att?1:-1;p.pos.z=Math.abs(p.pos.z)*d;p.yaw=d>0?0:Math.PI;p.netPosValid=false;});
+    state.slots.forEach((p,i)=>{const d=p.team===B.att?1:-1;p.pos.set((i%5-2)*3,0,48*d);p.yaw=d>0?0:Math.PI;p.netPosValid=false;});
     const me=state.slots[state.localSlot];state.pos.x=me.pos.x;state.pos.z=me.pos.z;state.yaw=me.yaw;
     state.roundTime=BOMB.ROUND_S;
     showEventBanner(me.team===B.att?'PHE CÔNG — GIỮ X TRONG ĐIỂM A/B ĐỂ ĐẶT BOM':'PHE THỦ — BẢO VỆ A/B, GIỮ X ĐỂ GỠ',3500);
     send();
   };
   function moveBot(b,t,dt){
-    const dx=t.x-b.pos.x,dz=t.z-b.pos.z,d=Math.hypot(dx,dz);if(d<1.4)return true;
-    const step=BOMB.BOT_SPEED*dt,ux=dx/d*step,uz=dz/d*step;
-    for(const [mx,mz] of [[ux,uz],[ux,0],[0,uz],[-uz,ux]])if(Math.hypot(mx,mz)>.01&&free(b.pos.x+mx,b.pos.z+mz)){b.pos.x+=mx;b.pos.z+=mz;b.yaw=Math.atan2(-mx,-mz);b.walkPhase+=dt*9;break;}
+    if(Math.hypot(t.x-b.pos.x,t.z-b.pos.z)<1.6)return true;
+    const d=path(t.x,t.z),cx=cell(b.pos.x),cz=cell(b.pos.z);let best=d[cz*W+cx],goal=t;
+    for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=cx+i,z=cz+j;if(x>=0&&x<W&&z>=0&&z<W&&d[z*W+x]<best){best=d[z*W+x];goal={x:mid(x),z:mid(z)};}}
+    const dx=goal.x-b.pos.x,dz=goal.z-b.pos.z,len=Math.hypot(dx,dz)||1,step=BOMB.BOT_SPEED*dt,ux=dx/len*step,uz=dz/len*step;
+    for(const [mx,mz] of [[ux,uz],[ux,0],[0,uz]])if(Math.hypot(mx,mz)>.005&&free(b.pos.x+mx,b.pos.z+mz)){b.pos.x+=mx;b.pos.z+=mz;b.yaw=Math.atan2(-mx,-mz);b.walkPhase+=dt*9;break;}
     return false;
   }
   function hostStep(dt){
@@ -7585,7 +7632,20 @@ const BOMB={ ROUND_S:100, PLANT_S:4, FUSE_S:40, DEFUSE_S:7, SITE_R:4.5, WIN_ROUN
     if(performance.now()-sent>150){sent=performance.now();send();}
   }
   const oldBots=updateBots;
-  updateBots=function(dt){oldBots(dt);if(on()&&state.roundActive&&!client())hostStep(dt);};
+  updateBots=function(dt){
+    const frozen=on()?state.slots.map((p,i)=>p.isBot&&holds[i]?[p,p.pos.x,p.pos.z]:null).filter(Boolean):[];
+    oldBots(dt);frozen.forEach(([p,x,z])=>{p.pos.x=x;p.pos.z=z;});
+    if(on()&&state.roundActive&&!client())hostStep(dt);
+  };
+  let lock=null;
+  const oldDraw=draw;
+  draw=function(dt){
+    const me=state.slots[state.localSlot];
+    const can=on()&&myHold&&state.alive&&state.roundActive&&(B.planted?me.team!==B.att&&Math.hypot(state.pos.x-B.x,state.pos.z-B.z)<2.2:me.team===B.att&&getSites().some(q=>Math.hypot(state.pos.x-q.x,state.pos.z-q.z)<BOMB.SITE_R));
+    if(can){if(!lock)lock={x:state.pos.x,z:state.pos.z};state.pos.x=camera.position.x=lock.x;state.pos.z=camera.position.z=lock.z;state.vel.x=state.vel.z=0;if(state.vel.y>0)state.vel.y=0;me.pos.x=lock.x;me.pos.z=lock.z;state.mouseDown=false;}
+    else lock=null;
+    return oldDraw(dt);
+  };
   const oldNet=handleNetMessage;
   handleNetMessage=function(data,from){
     if(data&&data.type==='bombInput'){if(state.isHost){const i=state.slots.findIndex(p=>p.peerId===from);if(i>=0)holds[i]=!!data.hold;}return;}
