@@ -5886,9 +5886,9 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   const _dz4SpecPos=new THREE.Vector3();
 
   // ----------------------- DEEP BLACKOUT / EMP ---------------------------
-  const DZ4_BLACKOUT_HEMI_INTENSITY=.095;
-  const DZ4_BLACKOUT_DIRECTIONAL_FACTOR=.075;
-  const DZ4_BLACKOUT_FOG_DENSITY=.038;
+  const DZ4_BLACKOUT_HEMI_INTENSITY=.075;
+  const DZ4_BLACKOUT_DIRECTIONAL_FACTOR=.045;
+  const DZ4_BLACKOUT_FOG_DENSITY=.075;
   const dz4BaseBackground=scene.background&&scene.background.isColor?scene.background.clone():new THREE.Color(0x9fb8cf);
   const dz4BaseFogColor=scene.fog&&scene.fog.color?scene.fog.color.clone():new THREE.Color(0xbdccd9);
   const dz4BaseFogDensity=scene.fog&&Number.isFinite(scene.fog.density)?scene.fog.density:NORMAL_FOG_DENSITY;
@@ -5912,7 +5912,7 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
         if(q.light.isHemisphereLight||q.light.isAmbientLight) q.light.intensity=DZ4_BLACKOUT_HEMI_INTENSITY;
         else q.light.intensity=q.intensity*DZ4_BLACKOUT_DIRECTIONAL_FACTOR;
       }
-      dz4Flashlight.intensity=1.65;
+      dz4Flashlight.intensity=2.5;
       dz3BlackoutEl.style.background='radial-gradient(circle at 50% 44%,rgba(12,25,42,.05),rgba(0,0,0,.76) 66%),linear-gradient(180deg,rgba(0,3,9,.52),rgba(0,0,0,.86))';
     }else{
       scene.background.copy(dz4BaseBackground);
