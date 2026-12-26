@@ -5885,10 +5885,10 @@ if (TURN_USER && TURN_PASS) window.DUELZONE_ICE_SERVERS = [{
   };
   const _dz4SpecPos=new THREE.Vector3();
 
-  // ----------------------- DEEP BLACKOUT / EMP ---------------------------
-  const DZ4_BLACKOUT_HEMI_INTENSITY=.075;
-  const DZ4_BLACKOUT_DIRECTIONAL_FACTOR=.045;
-  const DZ4_BLACKOUT_FOG_DENSITY=.195;
+  // ----------------------- DEEP BLACKOUT / EMP ---------------------------	PHYYZR_EDIT BLACKOUT
+  const DZ4_BLACKOUT_HEMI_INTENSITY=.075;		// ánh sáng nền 
+  const DZ4_BLACKOUT_DIRECTIONAL_FACTOR=.045;		// phần mặt trời còn lại
+  const DZ4_BLACKOUT_FOG_DENSITY=.195;			// độ mù
   const dz4BaseBackground=scene.background&&scene.background.isColor?scene.background.clone():new THREE.Color(0x9fb8cf);
   const dz4BaseFogColor=scene.fog&&scene.fog.color?scene.fog.color.clone():new THREE.Color(0xbdccd9);
   const dz4BaseFogDensity=scene.fog&&Number.isFinite(scene.fog.density)?scene.fog.density:NORMAL_FOG_DENSITY;
@@ -7069,10 +7069,10 @@ dz10WeatherStyle.textContent+='#dz10-weather-overlay{display:none!important}';
     dz4_fog:'SƯƠNG MÙ DÀY',dz4_blackout:'BLACKOUT — MẤT ĐIỆN',dz4_lowg:'DỊ THƯỜNG TRỌNG LỰC THẤP',
     dz4_hazard:'HAZARD ZONE',dz4_mortar:'MORTAR WAVE'
   };
-  const dz10Durations={
+  const dz10Durations={			// PHYYZR_EDIT CHỈNH THỜI GIAN SỰ KIỆN
     dz4_recon:DZ10.RECON_MS,dz4_redwave:9500,dz4_rain:24000,dz4_thunder:19000,dz4_storm:20000,
     dz4_sandstorm:DZ10.WEATHER_SPECIAL_MS,dz4_snowstorm:DZ10.WEATHER_SPECIAL_MS,
-    dz4_fog:20000,dz4_blackout:12000,dz4_lowg:13000,dz4_hazard:16000,dz4_mortar:9200
+    dz4_fog:20000,dz4_blackout:20000,dz4_lowg:13000,dz4_hazard:15000,dz4_mortar:9200
   };
   const dz10OldSerialize=dz4SerializeEvent;
   dz4SerializeEvent=function(ev){
